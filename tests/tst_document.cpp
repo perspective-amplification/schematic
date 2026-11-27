@@ -41,7 +41,7 @@ void TstDocument::notesV9RoundTripAndLegacy()
     auto legacy = json; legacy["formatVersion"] = 8; legacy.remove("notes");
     auto old = Document::fromJson(legacy);
     QVERIFY(old.document); QVERIFY(old.document->notes().isEmpty());
-    auto future = json; future["formatVersion"] = 14;
+    auto future = json; future["formatVersion"] = 15;
     QVERIFY(!Document::fromJson(future).document);
     for (const auto &key : {"id", "x", "y", "text", "width", "justification", "fillColor", "outlineColor"}) {
         auto invalid = json;

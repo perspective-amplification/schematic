@@ -108,10 +108,12 @@ struct LibrarySymbol
     QVector<SymbolTerminal> terminals;
     QVector<SymbolLayoutControl> layoutControls;
     bool paletteVisible = true;
+    bool centeredValue = false; // Draw Value upright at the symbol origin.
     QString defaultValue; // Copied into Value only when a new instance is created.
     PropertyJustification defaultPropertyJustification = PropertyJustification::Left;
 };
 
+void readSymbolCenteredValue(const QJsonObject &object, LibrarySymbol *symbol, QStringList *errors);
 void readSymbolDefaultValue(const QJsonObject &object, LibrarySymbol *symbol, QStringList *errors);
 void readSymbolPropertyJustification(const QJsonObject &object, LibrarySymbol *symbol, QStringList *errors);
 

@@ -81,6 +81,10 @@ public:
     const InstanceProperty *property(const QString &id) const;
     void setProperties(const QVector<InstanceProperty> &properties) { m_properties = properties; }
 
+    static constexpr int maxValueFontSize = 72;
+    int valueFontSize() const { return m_valueFontSize; }
+    void setValueFontSize(int size) { m_valueFontSize = size; }
+
     std::optional<QPointF> propertyBlockOffset() const { return m_propertyBlockOffset; }
     void setPropertyBlockOffset(std::optional<QPointF> offset) { m_propertyBlockOffset = offset; }
     PropertyJustification propertyBlockJustification() const { return m_propertyBlockJustification; }
@@ -108,6 +112,7 @@ private:
     Rotation m_rotation = Rotation::Deg0;
     QVector<InstanceProperty> m_properties{{"reference", {}, {}, true}, {"value", {}, {}, true}};
     bool m_mirrored = false;
+    int m_valueFontSize = 0; // Inherit the schematic label size.
     std::optional<QPointF> m_propertyBlockOffset;
     PropertyJustification m_propertyBlockJustification = PropertyJustification::Left;
 };

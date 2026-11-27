@@ -1,5 +1,6 @@
 #include "schematicsvgexporter.h"
 #include "schematicscene.h"
+#include "schematicitems.h"
 
 #include <QBuffer>
 #include <QPainter>
@@ -22,12 +23,21 @@ QByteArray SchematicSvgExporter::render(const Document &document, QString *error
     scene.bindDocument(&snapshot); // Select mode: no terminal/hover overlays.
     scene.setBackgroundBrush(QBrush(Qt::NoBrush));
     constexpr qreal margin = 10.0;
-    const QRectF source = scene.itemsBoundingRect().adjusted(-margin, -margin, margin, margin);
+    QRectF artworkBounds;
+    for (const auto *item : scene.items()) {
+        // Groups organise selection and may retain bounds from before their
+        // children were positioned. Their children provide the export bounds.
+        if (!item->isVisible() || item->type() == ComponentItem::Type
+            || item->type() == PropertyBlockItem::Type)
+            continue;
+        artworkBounds = artworkBounds.united(item->sceneBoundingRect());
+    }
+    const QRectF padded = artworkBounds.adjusted(-margin, -margin, margin, margin);
     const qreal limit = std::numeric_limits<int>::max();
-    if (!std::isfinite(source.x()) || !std::isfinite(source.y())
-        || !std::isfinite(source.width()) || !std::isfinite(source.height())
-        || source.width() <= 0 || source.height() <= 0
-        || source.width() > limit || source.height() > limit)
+    if (!std::isfinite(padded.x()) || !std::isfinite(padded.y())
+        || !std::isfinite(padded.width()) || !std::isfinite(padded.height())
+        || padded.width() <= 0 || padded.height() <= 0
+        || padded.width() > limit || padded.height() > limit)
         return fail(QStringLiteral("The drawing bounds are outside the supported SVG size."));
 
     QByteArray bytes;
@@ -37,8 +47,11 @@ QByteArray SchematicSvgExporter::render(const Document &document, QString *error
     QSvgGenerator generator;
     generator.setOutputDevice(&buffer);
     generator.setResolution(96);
-    generator.setSize(QSize(int(std::ceil(source.width())), int(std::ceil(source.height()))));
-    const QRectF target(QPointF(0, 0), source.size());
+    const QSize size(int(std::ceil(padded.width())), int(std::ceil(padded.height())));
+    const QRectF target(QPointF(0, 0), QSizeF(size));
+    // Match the SVG viewport and background and distribute rounding equally.
+    QRectF source = target;
+    source.moveCenter(padded.center());
     generator.setViewBox(target);
     generator.setTitle(QStringLiteral("Schematic"));
     generator.setDescription(QStringLiteral("Exported from Schematic"));
@@ -50,6 +63,12 @@ QByteArray SchematicSvgExporter::render(const Document &document, QString *error
     scene.render(&painter, target, source, Qt::IgnoreAspectRatio);
     if (!painter.end() || bytes.isEmpty())
         return fail(QStringLiteral("Could not finish SVG rendering."));
+    // QSvgGenerator writes physical dimensions when setSize() is used.
+    // Explicit pixel dimensions keep the viewport aligned with the viewBox.
+    const auto root = bytes.indexOf("<svg");
+    if (root < 0) return fail(QStringLiteral("Could not write SVG dimensions."));
+    bytes.insert(root + 4, " width=\"" + QByteArray::number(size.width())
+        + "\" height=\"" + QByteArray::number(size.height()) + "\"");
     return bytes;
 }
 

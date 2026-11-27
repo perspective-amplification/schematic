@@ -706,6 +706,7 @@ SymbolSvgImportResult SymbolSvgImporter::importSymbol(const QByteArray &sidecarJ
         }
         readSymbolLayoutControls(object, &ctx.symbol, &result.errors);
         readSymbolDefaultValue(object, &ctx.symbol, &result.errors);
+        readSymbolCenteredValue(object, &ctx.symbol, &result.errors);
         readSymbolPropertyJustification(object, &ctx.symbol, &result.errors);
         const QStringList validation=validateLibrarySymbol(ctx.symbol);
         for (const QString &problem:validation) result.errors << QStringLiteral("converted symbol: ")+problem;
@@ -782,6 +783,7 @@ SymbolSvgExportResult SymbolSvgExporter::exportSymbol(const LibrarySymbol &symbo
     if (!symbol.layoutControls.isEmpty()) sidecar.insert("layoutControls", symbolLayoutControlsJson(symbol));
     if (!symbol.paletteVisible) sidecar.insert("paletteVisible", false);
     if (!symbol.defaultValue.isEmpty()) sidecar.insert("defaultValue", symbol.defaultValue);
+    if (symbol.centeredValue) sidecar.insert("centeredValue", true);
     if (symbol.defaultPropertyJustification != PropertyJustification::Left)
         sidecar.insert("defaultPropertyJustification", propertyJustificationName(symbol.defaultPropertyJustification));
     result.sidecar=QJsonDocument(sidecar).toJson(QJsonDocument::Indented);

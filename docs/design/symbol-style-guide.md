@@ -204,6 +204,7 @@ These conventions and the current packaged examples were approved on 2026-11-07.
 - Keep functional artwork inside the box and draw it as geometry. References and values are supplied by the application. Reference prefix: `B`; references are visible by default.
 - Buffer: right-pointing hollow triangle inside the box. Ordered terminals: `in` at (-30, 0), then `out` at (30, 0). Category: `Block Schematics`. ID: `Block.Buffer`.
 - Summing node: sigma inside the box. Ordered terminals: `in1` at (-30, -10), `in2` at (-30, 10), then `out` at (30, 0). Category: `Block Schematics`. ID: `Block.SummingNode`.
+- Function blocks use 40 × 40 or 80 × 40 white boxes with centred, upright Value text and 10-unit leads. Terminal order is input then output, at x = ±30 for the square and ±50 for the wide block. The reference is hidden by default. The instance font size can inherit the drawing label size or be set in Properties.
 - Grid changes do not resize blocks. Released terminal count, order, names and positions remain immutable under the same ID.
 
 #### Filters (approved)

@@ -429,6 +429,7 @@ void SymbolImportDialog::updateImportEnabled()
     QStringList layoutErrors;
     readSymbolLayoutControls(QJsonDocument::fromJson(m_sourceSidecar).object(), &candidate, &layoutErrors);
     readSymbolDefaultValue(QJsonDocument::fromJson(m_sourceSidecar).object(), &candidate, &layoutErrors);
+    readSymbolCenteredValue(QJsonDocument::fromJson(m_sourceSidecar).object(), &candidate, &layoutErrors);
     readSymbolPropertyJustification(QJsonDocument::fromJson(m_sourceSidecar).object(), &candidate, &layoutErrors);
     static const QRegularExpression validId(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]*$"));
     m_importButton->setEnabled(m_store && !m_sourceSvg.isEmpty()
@@ -457,6 +458,7 @@ QByteArray SymbolImportDialog::makeFinalSidecar() const
     if (source.contains("layoutControls")) sidecar.insert("layoutControls", source.value("layoutControls"));
     if (source.contains("paletteVisible")) sidecar.insert("paletteVisible", source.value("paletteVisible"));
     if (source.contains("defaultValue")) sidecar.insert("defaultValue", source.value("defaultValue"));
+    if (source.contains("centeredValue")) sidecar.insert("centeredValue", source.value("centeredValue"));
     if (source.contains("defaultPropertyJustification"))
         sidecar.insert("defaultPropertyJustification", source.value("defaultPropertyJustification"));
     return QJsonDocument(sidecar).toJson(QJsonDocument::Indented);

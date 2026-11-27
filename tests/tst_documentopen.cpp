@@ -64,6 +64,8 @@ private slots:
     void svgExportActionShortcutAndState();
     void preferencesDialogLifecycle();
     void propertyJustificationInspector();
+    void propertyEditCommitsOnCanvasClick();
+    void functionBlockFontSizeInspector();
     void noteAppearanceControls();
     void clipboardMenuShortcutsAndUndo();
     void clipboardMenuRespectsTextEditing();
@@ -242,6 +244,8 @@ void DocumentOpenTests::svgExportActionShortcutAndState()
     window.m_scene->restoreAfterDocumentChange({{id},{}});
     QVERIFY(action->isEnabled());
     window.m_currentFilePath = directory.filePath("original.schematic");
+    QVERIFY(QDir(directory.path()).mkdir("exports"));
+    const QString exportDirectory = directory.filePath("exports");
     const auto before = window.m_document.toJsonBytes();
     const int history = window.m_editController->undoStack()->index();
     const bool clean = window.m_editController->undoStack()->isClean();
@@ -263,13 +267,13 @@ void DocumentOpenTests::svgExportActionShortcutAndState()
     QTimer::singleShot(0, &window, [&] {
         if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
             opened = true;
-            dialog->selectFile(directory.filePath("exported"));
+            dialog->selectFile(QDir(exportDirectory).filePath("exported"));
             QMetaObject::invokeMethod(dialog, "accept", Qt::QueuedConnection);
         }
     });
     QTest::keyClick(window.m_view, Qt::Key_E, Qt::ControlModifier);
     QVERIFY(opened);
-    QFile output(directory.filePath("exported.svg"));
+    QFile output(QDir(exportDirectory).filePath("exported.svg"));
     QVERIFY(output.open(QIODevice::ReadOnly));
     const auto bytes = output.readAll();
     QVERIFY(bytes.contains("<svg"));
@@ -279,6 +283,29 @@ void DocumentOpenTests::svgExportActionShortcutAndState()
     QCOMPARE(window.m_editController->undoStack()->index(), history);
     QCOMPARE(window.m_editController->undoStack()->isClean(), clean);
     QVERIFY(window.m_scene->selection() == selection);
+    QCOMPARE(QSettings().value("files/lastWorkingDirectory").toString(), exportDirectory);
+
+    MainWindow reopened;
+    QString openDirectory;
+    QTimer::singleShot(0, &reopened, [&] {
+        if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+            openDirectory = dialog->directory().absolutePath();
+            dialog->reject();
+        }
+    });
+    reopened.onOpen();
+    QCOMPARE(openDirectory, exportDirectory);
+    QCOMPARE(QSettings().value("files/lastWorkingDirectory").toString(), exportDirectory);
+
+    QFile schematic(directory.filePath("original.schematic"));
+    QVERIFY(schematic.open(QIODevice::WriteOnly));
+    QCOMPARE(schematic.write(before), qint64(before.size()));
+    schematic.close();
+    QVERIFY(reopened.openDocumentFrom(schematic.fileName()));
+    QVERIFY(reopened.m_scene->selectedComponentIds().isEmpty());
+    QVERIFY(reopened.m_svgExportAction->isEnabled());
+    reopened.onNew();
+    QVERIFY(!reopened.m_svgExportAction->isEnabled());
 }
 
 namespace {
@@ -462,6 +489,35 @@ void DocumentOpenTests::paletteFollowsCategoryTreeOrder()
     QCOMPARE(tiles->itemAt(1)->widget()->accessibleName(),QString("Second symbol"));
 }
 
+void DocumentOpenTests::propertyEditCommitsOnCanvasClick()
+{
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    const auto first = window.m_document.addComponent(SymbolIds::Resistor, {});
+    const auto second = window.m_document.addComponent(SymbolIds::Resistor, {100, 0});
+    auto *panel = window.findChild<PropertiesPanel *>();
+    QVERIFY(panel);
+    window.m_view->centerOn(0, 0);
+    const auto editor = [panel] { return panel->findChild<QLineEdit *>("propertyValue_value"); };
+    for (const auto click : {QPointF(100, 0), QPointF(50, 50)}) {
+        window.m_scene->restoreAfterDocumentChange({{first}, {}});
+        QApplication::processEvents();
+        QTRY_VERIFY(editor() && editor()->text() == window.m_document.component(first)->value());
+        editor()->setFocus();
+        editor()->selectAll();
+        const auto value = click.y() == 0 ? QString("10k") : QString("22k");
+        QTest::keyClicks(editor(), value);
+        QTest::mouseClick(window.m_view->viewport(), Qt::LeftButton, {}, window.m_view->mapFromScene(click));
+        QTRY_COMPARE(window.m_document.component(first)->value(), value);
+        QVERIFY(window.m_document.component(second)->value().isEmpty());
+        QCOMPARE(window.m_scene->selectedComponentIds(),
+                 click.y() == 0 ? QVector<ComponentId>{second} : QVector<ComponentId>{});
+    }
+    window.m_editController->undoStack()->undo();
+    QCOMPARE(window.m_document.component(first)->value(), QString("10k"));
+}
+
 void DocumentOpenTests::propertyJustificationInspector()
 {
     QTemporaryDir temporary; QStandardPaths::setTestModeEnabled(true);
@@ -487,6 +543,35 @@ void DocumentOpenTests::propertyJustificationInspector()
     QTRY_VERIFY(panel->findChild<QToolButton *>("propertyBlockJustificationRight")->isChecked());
     QVERIFY(window.m_scene->resetPropertyPositions({a,b}));
     QCOMPARE(window.m_document.component(a)->propertyBlockJustification(),PropertyJustification::Right);
+}
+
+void DocumentOpenTests::functionBlockFontSizeInspector()
+{
+    QTemporaryDir temporary;
+    QStandardPaths::setTestModeEnabled(true);
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temporary.path());
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    const auto id = window.m_document.addComponent(SymbolId("Block.Function"), {});
+    QVERIFY(id);
+    window.m_scene->restoreAfterDocumentChange({{id}, {}});
+
+    auto *panel = window.findChild<PropertiesPanel *>();
+    QVERIFY(panel);
+    const auto control = [panel] { return panel->findChild<QSpinBox *>("valueFontSize"); };
+    QTRY_VERIFY(control());
+    QCOMPARE(control()->value(), 0);
+    control()->setValue(6);
+    QTest::keyClick(control(), Qt::Key_Return);
+    QTRY_COMPARE(window.m_document.component(id)->valueFontSize(), 6);
+    QCOMPARE(window.m_editController->undoStack()->count(), 1);
+    window.m_editController->undoStack()->undo();
+    QCOMPARE(window.m_document.component(id)->valueFontSize(), 0);
+    window.m_editController->undoStack()->redo();
+    QCOMPARE(window.m_document.component(id)->valueFontSize(), 6);
+    QTRY_VERIFY(control() && control()->value() == 6);
 }
 
 void DocumentOpenTests::noteAppearanceControls()
@@ -920,12 +1005,12 @@ void DocumentOpenTests::propertyInspectorContextAndKeyboard()
     window.m_scene->restoreAfterDocumentChange({{fresh},{}});
     QApplication::processEvents();
     QVERIFY(window.m_document.component(fresh)->value().isEmpty());
-    QTRY_VERIFY(editor()); editor()->setFocus(); QTest::keyClicks(editor(),"discard on canvas selection");
+    QTRY_VERIFY(editor()); editor()->setFocus(); QTest::keyClicks(editor(),"commit on canvas selection");
     window.m_view->centerOn(0,0);
     QTest::mouseClick(window.m_view->viewport(),Qt::LeftButton,Qt::NoModifier,
                       window.m_view->mapFromScene(-70,-70));
     QApplication::processEvents();
-    QVERIFY(window.m_document.component(fresh)->value().isEmpty());
+    QCOMPARE(window.m_document.component(fresh)->value(), QString("commit on canvas selection"));
 }
 
 void DocumentOpenTests::importPreviewPreservesBlackFill()
@@ -1060,7 +1145,7 @@ void DocumentOpenTests::paletteReflowsWithAvailableWidth()
     QVERIFY(window.grab().save(QCoreApplication::applicationDirPath() + "/packaged-library-palette.png"));
     auto *flow = window.m_symbolSectionsLayout->itemAt(0)->layout();
     QVERIFY(flow);
-    QCOMPARE(flow->count(), 6);
+    QCOMPARE(flow->count(), 7);
     QVERIFY(flow->hasHeightForWidth());
     QVERIFY(flow->heightForWidth(150) > flow->heightForWidth(320));
     flow->setGeometry(QRect(0, 0, 150, 200));

@@ -20,6 +20,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <QFocusEvent>
 #include <QPointer>
 #include <QPushButton>
@@ -201,7 +202,10 @@ PropertiesPanel::PropertiesPanel(Document *document, SchematicScene *scene, Docu
         apply(m_scene->selectedComponentIds(), {{PropertyEdit::Kind::Remove, m_table->item(row,0)->data(Qt::UserRole).toString()}});
     });
     connect(scene,&SchematicScene::selectionChanged,this,&PropertiesPanel::invalidate);
-    connect(scene,&SchematicScene::selectionInteractionStarted,this,&PropertiesPanel::invalidate);
+    connect(scene, &SchematicScene::selectionInteractionStarted, this, [this] {
+        finishTextEdit();
+        invalidate();
+    });
     connect(scene,&SchematicScene::selectionGestureReset,this,&PropertiesPanel::invalidate);
     connect(scene,&SchematicScene::moveStateChanged,this,&PropertiesPanel::invalidate);
     invalidate();
@@ -288,7 +292,6 @@ void PropertiesPanel::refresh()
             if (!guard || !guard->dirty || epoch != m_epoch || m_scene->moveInProgress()) return true;
             if (apply(targets, {{PropertyEdit::Kind::SetValue,key,key == "reference" || key == "value" ? QString{} : name,guard->text()}})) {
                 if (guard) guard->dirty = false;
-                m_focusProperty = key;
                 return true;
             }
             return false;
@@ -296,7 +299,9 @@ void PropertiesPanel::refresh()
         connect(editor,&QLineEdit::textEdited,this,[this,editor,row,commit] {
             editor->dirty = true; m_table->setCurrentCell(row,1); m_finishEdit = commit;
         });
-        connect(editor,&QLineEdit::returnPressed,this,commit);
+        connect(editor, &QLineEdit::returnPressed, this, [this, editor, commit, key] {
+            if (editor->dirty && commit()) m_focusProperty = key;
+        });
         connect(editor,&QLineEdit::editingFinished,this,[this,commit] {
             QTimer::singleShot(0,this,[commit] {
                 // Opening a menu temporarily takes focus; keep editing the
@@ -471,6 +476,26 @@ void PropertiesPanel::refreshJustification(const QVector<ComponentId> &targets)
         });
     buttons->setEnabled(!m_scene->moveInProgress());
     m_appearanceControls->addRow(tr("Justification:"),buttons);
+
+    const auto *symbol = m_document->symbol(first->symbolId());
+    if (targets.size() != 1 || !symbol || !symbol->centeredValue) return;
+    auto *fontSize = new QSpinBox(this);
+    fontSize->setObjectName("valueFontSize");
+    fontSize->setRange(0, Component::maxValueFontSize);
+    fontSize->setSpecialValueText(tr("Default"));
+    fontSize->setValue(first->valueFontSize());
+    fontSize->setEnabled(!m_scene->moveInProgress());
+    connect(fontSize, &QSpinBox::editingFinished, this, [this, fontSize, targets, epoch] {
+        if (epoch != m_epoch || m_scene->moveInProgress() || m_scene->selection().components != targets)
+            return;
+        const int size = fontSize->value();
+        if (!finishTextEdit()) { invalidate(); return; }
+        m_edits->commit(tr("Change function block font size"), [this, id = targets.first(), size] {
+            return m_document->setValueFontSize(id, size);
+        });
+        invalidate();
+    });
+    m_appearanceControls->addRow(tr("Font size:"), fontSize);
 }
 
 void PropertiesPanel::refreshLayouts(const QVector<ComponentId> &targets)

@@ -1218,6 +1218,19 @@ bool Document::setPropertyBlockJustification(const QVector<ComponentId> &ids, Pr
     return changed;
 }
 
+bool Document::setValueFontSize(ComponentId id, int size)
+{
+    if (size < 0 || size > Component::maxValueFontSize) return false;
+    for (auto &item : m_components) {
+        if (item.id() != id) continue;
+        const auto *definition = symbol(item.symbolId());
+        if (!definition || !definition->centeredValue || item.valueFontSize() == size) return false;
+        item.setValueFontSize(size);
+        return true;
+    }
+    return false;
+}
+
 bool Document::setPropertyBlockOffset(const QVector<ComponentId> &ids, std::optional<QPointF> offset)
 {
     if (ids.isEmpty() || (offset && (!std::isfinite(offset->x()) || !std::isfinite(offset->y())))) return false;

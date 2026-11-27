@@ -79,7 +79,8 @@ bool Document::pasteFragmentImpl(const QByteArray &bytes, QPointF displacement, 
             && root.value("document").toObject().value("formatVersion").toDouble(-1) != 10
             && root.value("document").toObject().value("formatVersion").toDouble(-1) != 11
             && root.value("document").toObject().value("formatVersion").toDouble(-1) != 12
-            && root.value("document").toObject().value("formatVersion").toDouble(-1) != 13))
+            && root.value("document").toObject().value("formatVersion").toDouble(-1) != 13
+            && root.value("document").toObject().value("formatVersion").toDouble(-1) != 14))
         return fail("Unsupported or malformed schematic clipboard data.");
     auto loaded = fromJson(root.value("document").toObject());
     if (!loaded.document || !loaded.warnings.isEmpty())
@@ -142,6 +143,7 @@ bool Document::pasteFragmentImpl(const QByteArray &bytes, QPointF displacement, 
         copy.setProperties(properties); copy.setMirrored(item.mirrored());
         copy.setPropertyBlockOffset(item.propertyBlockOffset());
         copy.setPropertyBlockJustification(item.propertyBlockJustification());
+        copy.setValueFontSize(item.valueFontSize());
         componentMap.insert(item.id(), id); addedComponents.append(id);
     }
     auto nodeIds = fragment.nodes().keys(); std::sort(nodeIds.begin(), nodeIds.end());

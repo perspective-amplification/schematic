@@ -74,6 +74,10 @@ QJsonObject Document::toJson() const
             {QStringLiteral("rotation"), static_cast<int>(item.rotation())},
             {QStringLiteral("mirrored"), item.mirrored()}, {QStringLiteral("properties"), properties},
             {QStringLiteral("propertyBlockJustification"), propertyJustificationName(item.propertyBlockJustification())}};
+        if (item.valueFontSize() != 0) {
+            componentObject.insert("valueFontSize", item.valueFontSize());
+            root["formatVersion"] = 14;
+        }
         if (const auto offset = item.propertyBlockOffset())
             componentObject.insert("propertyBlockOffset", QJsonObject{{"x", offset->x()}, {"y", offset->y()}});
         components.append(componentObject);
@@ -85,8 +89,11 @@ QJsonObject Document::toJson() const
     const auto sortedIds = m_symbols.layoutClosure(usedIds.values(), &layoutErrors);
     Q_ASSERT(layoutErrors.isEmpty());
     QJsonArray symbols;
-    for (const QString &id : sortedIds)
-        symbols.append(SymbolLibrary::symbolToJson(*symbol(SymbolId(id))));
+    for (const QString &id : sortedIds) {
+        const auto &definition = *symbol(SymbolId(id));
+        if (definition.centeredValue) root["formatVersion"] = 14;
+        symbols.append(SymbolLibrary::symbolToJson(definition));
+    }
     root.insert(QStringLiteral("symbols"), symbols);
     // m_nodes is a QHash, whose iteration order is unspecified and can vary
     // between runs; write nodes by ascending ID so identical documents
@@ -132,8 +139,8 @@ DocumentLoadResult Document::fromJson(const QJsonObject &root)
     DocumentLoadResult result;
     const QJsonValue versionValue = root.value(QStringLiteral("formatVersion"));
     const int formatVersion = versionValue.isDouble() ? versionValue.toInt(-1) : -1;
-    if (versionValue.toDouble(-1) != formatVersion || formatVersion < 1 || formatVersion > 13) {
-        result.errors.append(QStringLiteral("Unsupported or missing formatVersion (expected 1-13)"));
+    if (versionValue.toDouble(-1) != formatVersion || formatVersion < 1 || formatVersion > 14) {
+        result.errors.append(QStringLiteral("Unsupported or missing formatVersion (expected 1-14)"));
         return result;
     }
     auto error = [&result](const QString &message) { result.errors.append(message); };
@@ -147,6 +154,8 @@ DocumentLoadResult Document::fromJson(const QJsonObject &root)
             if (!entry.isObject()) errors << QStringLiteral("must be an object");
             else if (formatVersion < 7 && entry.toObject().contains("layoutControls"))
                 errors << QStringLiteral("layoutControls require format v7");
+            else if (formatVersion < 14 && entry.toObject().contains("centeredValue"))
+                errors << QStringLiteral("centeredValue requires format v14");
             else resolved.addFromJson(entry.toObject(), &errors);
             for (const auto &message : errors)
                 error(QStringLiteral("symbols[%1]: %2").arg(index).arg(message));
@@ -159,7 +168,7 @@ DocumentLoadResult Document::fromJson(const QJsonObject &root)
         || spacing <= 0)
         error(QStringLiteral("grid.spacing must be a finite positive number"));
 
-    struct ParsedComponent { ComponentId id; SymbolId kind; QPointF position; Rotation rotation; QString reference; QString value; bool mirrored; QVector<InstanceProperty> properties; std::optional<QPointF> offset; PropertyJustification justification; };
+    struct ParsedComponent { ComponentId id; SymbolId kind; QPointF position; Rotation rotation; QString reference; QString value; bool mirrored; QVector<InstanceProperty> properties; std::optional<QPointF> offset; PropertyJustification justification; int valueFontSize; };
     QVector<ParsedComponent> parsedComponents;
     QHash<ComponentId, SymbolId> kinds;
     QSet<ComponentId> componentIds;
@@ -238,9 +247,17 @@ DocumentLoadResult Document::fromJson(const QJsonObject &root)
                 } else offset = QPointF(ox, oy);
             }
             if (!valid) continue;
+            int valueFontSize = 0;
+            if (obj.contains("valueFontSize")) {
+                valueFontSize = obj.value("valueFontSize").toInt(-1);
+                if (formatVersion < 14 || valueFontSize < 0 || valueFontSize > Component::maxValueFontSize) {
+                    error(path + " has an invalid valueFontSize");
+                    continue;
+                }
+            }
             componentIds.insert(id); kinds.insert(id, kindId);
             parsedComponents.append({id, kindId, {x, y}, static_cast<Rotation>(rot),
-                                     reference.toString(), valueField.toString().trimmed(), mirrored, properties, offset, justification});
+                                     reference.toString(), valueField.toString().trimmed(), mirrored, properties, offset, justification, valueFontSize});
         }
     }
 
@@ -398,6 +415,7 @@ DocumentLoadResult Document::fromJson(const QJsonObject &root)
         component.setRotation(item.rotation); component.setMirrored(item.mirrored);
         component.setPropertyBlockOffset(item.offset);
         component.setPropertyBlockJustification(item.justification);
+        component.setValueFontSize(item.valueFontSize);
         component.setProperties(item.properties); component.setReference(item.reference); component.setValue(item.value);
         const auto propertyErrors = validateInstanceProperties(component.properties());
         if (!propertyErrors.isEmpty()) { result.errors += propertyErrors; return result; }

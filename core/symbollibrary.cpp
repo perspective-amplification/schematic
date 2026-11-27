@@ -187,6 +187,14 @@ bool singleLineDefaultValue(const QString &text)
 }
 }
 
+void readSymbolCenteredValue(const QJsonObject &object, LibrarySymbol *symbol, QStringList *errors)
+{
+    if (!object.contains("centeredValue")) return;
+    const auto value = object.value("centeredValue");
+    if (!value.isBool()) errors->append(QStringLiteral("centeredValue must be boolean"));
+    else symbol->centeredValue = value.toBool();
+}
+
 void readSymbolDefaultValue(const QJsonObject &object, LibrarySymbol *symbol, QStringList *errors)
 {
     if (!object.contains("defaultValue")) return;
@@ -572,6 +580,7 @@ std::optional<LibrarySymbol> SymbolLibrary::parseSymbol(const QJsonObject &objec
         else symbol.paletteVisible = object.value("paletteVisible").toBool();
     }
     readSymbolDefaultValue(object, &symbol, &problems);
+    readSymbolCenteredValue(object, &symbol, &problems);
     readSymbolPropertyJustification(object, &symbol, &problems);
     readSymbolLayoutControls(object, &symbol, &problems);
     if (problems.isEmpty())
@@ -638,6 +647,7 @@ QJsonObject SymbolLibrary::symbolToJson(const LibrarySymbol &symbol)
     if (!symbol.layoutControls.isEmpty()) result.insert("layoutControls", symbolLayoutControlsJson(symbol));
     if (!symbol.paletteVisible) result.insert("paletteVisible", false);
     if (!symbol.defaultValue.isEmpty()) result.insert("defaultValue", symbol.defaultValue);
+    if (symbol.centeredValue) result.insert("centeredValue", true);
     if (symbol.defaultPropertyJustification != PropertyJustification::Left)
         result.insert("defaultPropertyJustification", propertyJustificationName(symbol.defaultPropertyJustification));
     return result;

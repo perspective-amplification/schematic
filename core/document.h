@@ -127,6 +127,7 @@ public:
     // current reference is allowed). value has no uniqueness constraint and
     // may be empty after trimming - see DECISIONS.md "Symbols and labels".
     bool setComponentLabels(ComponentId id, const QString &reference, const QString &value);
+    bool setValueFontSize(ComponentId id, int size);
     bool setPropertyBlockOffset(const QVector<ComponentId> &ids, std::optional<QPointF> offset);
     bool setPropertyBlockJustification(const QVector<ComponentId> &ids, PropertyJustification value);
 

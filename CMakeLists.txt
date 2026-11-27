@@ -116,6 +116,7 @@ qt_add_resources(schematiccore symbol_library
         core/symbols/potentiometer.json
         core/symbols/preset-resistor.json
         core/symbols/inductor.json
+        core/symbols/speaker.json
         core/symbols/jack.json
         core/symbols/barrel-jack-55.json
         core/symbols/barrel-jack-55-switched.json
@@ -127,6 +128,8 @@ qt_add_resources(schematiccore symbol_library
         core/symbols/block-low-pass.json
         core/symbols/block-band-pass.json
         core/symbols/block-buffer.json
+        core/symbols/block-function.json
+        core/symbols/block-function-wide.json
         core/symbols/block-summing-node.json
         core/symbols/block-band-stop.json
         core/symbols/block-variable-high-pass.json

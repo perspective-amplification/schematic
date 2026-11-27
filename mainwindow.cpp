@@ -71,6 +71,17 @@ namespace {
 // displayed value back into the document.
 constexpr int kGridSpinDecimals = 4;
 constexpr int kMaxRecentFiles = 10;
+
+QString lastWorkingDirectory()
+{
+    const QString path = QSettings().value("files/lastWorkingDirectory").toString();
+    return !path.isEmpty() && QDir(path).exists() ? path : QString{};
+}
+
+void rememberWorkingDirectory(const QString &filePath)
+{
+    QSettings().setValue("files/lastWorkingDirectory", QFileInfo(filePath).absolutePath());
+}
 #ifdef Q_OS_WIN
 constexpr auto kPathCaseSensitivity = Qt::CaseInsensitive;
 #else
@@ -634,6 +645,7 @@ void MainWindow::rememberRecentFile(const QString &path)
     paths.prepend(absolute);
     while (paths.size() > kMaxRecentFiles) paths.removeLast();
     QSettings().setValue("files/recentFiles", paths);
+    rememberWorkingDirectory(path);
     updateRecentFilesMenu();
 }
 
@@ -1073,13 +1085,14 @@ void MainWindow::onNew()
     m_editController->resetHistory();
     syncGridControls();
     m_currentFilePath.clear();
+    updateEditActions();
     updateWindowTitle();
 }
 
 void MainWindow::onOpen()
 {
     m_propertiesPanel->invalidate();
-    const QString path = QFileDialog::getOpenFileName(this, tr("Open Schematic"), QString(),
+    const QString path = QFileDialog::getOpenFileName(this, tr("Open Schematic"), lastWorkingDirectory(),
         tr("Schematic Files (*.schematic);;All Files (*)"));
     if (!path.isEmpty()) openDocumentFrom(path);
 }
@@ -1146,6 +1159,7 @@ bool MainWindow::openDocumentFrom(const QString &path)
     m_editController->resetHistory();
     syncGridControls();
     m_currentFilePath = path;
+    updateEditActions();
     updateWindowTitle();
 
     if (!result.warnings.isEmpty())
@@ -1210,7 +1224,7 @@ bool MainWindow::onSave()
 
 bool MainWindow::onSaveAs()
 {
-    const QString path = QFileDialog::getSaveFileName(this, tr("Save Schematic As"), QString(),
+    const QString path = QFileDialog::getSaveFileName(this, tr("Save Schematic As"), lastWorkingDirectory(),
                                                         tr("Schematic Files (*.schematic);;All Files (*)"));
     if (path.isEmpty())
         return false;
@@ -1234,6 +1248,7 @@ bool MainWindow::exportSvgTo(const QString &path)
         QMessageBox::warning(this, tr("SVG Export"), tr("Could not export \"%1\": %2").arg(path, error));
         return false;
     }
+    rememberWorkingDirectory(path);
     statusBar()->showMessage(tr("Exported SVG to %1").arg(path), 5000);
     return true;
 }
@@ -1241,12 +1256,15 @@ bool MainWindow::exportSvgTo(const QString &path)
 void MainWindow::onSvgExport()
 {
     const QString suggested = m_currentFilePath.isEmpty() ? tr("schematic.svg")
-        : QFileInfo(m_currentFilePath).absolutePath() + QLatin1Char('/')
-          + QFileInfo(m_currentFilePath).completeBaseName() + QStringLiteral(".svg");
+        : QFileInfo(m_currentFilePath).completeBaseName() + QStringLiteral(".svg");
+    QString directory = lastWorkingDirectory();
+    if (directory.isEmpty() && !m_currentFilePath.isEmpty())
+        directory = QFileInfo(m_currentFilePath).absolutePath();
     QFileDialog dialog(this, tr("SVG Export"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setNameFilter(tr("SVG Images (*.svg)"));
     dialog.setDefaultSuffix(QStringLiteral("svg"));
+    if (!directory.isEmpty()) dialog.setDirectory(directory);
     dialog.selectFile(suggested);
     if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty())
         exportSvgTo(dialog.selectedFiles().first());

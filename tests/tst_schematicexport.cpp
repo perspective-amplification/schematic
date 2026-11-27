@@ -32,6 +32,7 @@ class SchematicExportTests : public QObject
 {
     Q_OBJECT
 private slots:
+    void functionBlocksKeepTheirNamesUpright();
     void globalFontsReachSvgAndNoteLayout();
     void drawingOptionsExportAndReview();
     void handDrawnExportMatchesSceneAndTopology();
@@ -39,11 +40,66 @@ private slots:
     void wrappedNotesExportWithoutFrames();
     void vectorLabelsFillsAndWhiteBackground();
     void tightBoundsAndTransforms();
+    void fractionalBoundsFillCenteredViewport();
+    void labelsDoNotExtendExportToCanvasOrigin();
     void powerManagementLeadTipsRender();
     void potentiometerArtworkTracksTerminals();
     void liveEditingStateIsExcluded();
     void fileFailuresPreserveExistingOutput();
 };
+
+void SchematicExportTests::functionBlocksKeepTheirNamesUpright()
+{
+    const auto check = [](const SymbolId &kind, qreal terminalOffset) {
+        Document doc;
+        const QPointF position(100, 100);
+        const auto id = doc.addComponent(kind, position);
+        QVERIFY(id);
+        const auto *symbol = doc.symbol(kind);
+        QVERIFY(symbol);
+        QVERIFY(symbol->centeredValue);
+        QCOMPARE(symbol->terminals.size(), 2);
+        QCOMPARE(symbol->terminals[0].name, QString("in"));
+        QCOMPARE(symbol->terminals[1].name, QString("out"));
+        QCOMPARE(doc.component(id)->value(), QString("Function"));
+        QVERIFY(!doc.component(id)->property("reference")->visible);
+        QCOMPARE(doc.component(id)->terminalPosition(0, *symbol), position - QPointF(terminalOffset, 0));
+        QCOMPARE(doc.component(id)->terminalPosition(1, *symbol), position + QPointF(terminalOffset, 0));
+        QVERIFY(doc.setComponentLabels(id, doc.component(id)->reference(), "Tone control"));
+        QCOMPARE(doc.toJson().value("formatVersion").toInt(), 14);
+        QVERIFY(doc.setValueFontSize(id, 6));
+        QVERIFY(doc.rotateComponent(id, Rotation::Deg90));
+        QCOMPARE(doc.component(id)->terminalPosition(1, *symbol), position + QPointF(0, terminalOffset));
+        QVERIFY(doc.setComponentMirrored(id, true));
+
+        auto loaded = Document::fromJsonBytes(doc.toJsonBytes());
+        QVERIFY(loaded.document);
+        QCOMPARE(loaded.document->component(id)->valueFontSize(), 6);
+        SchematicScene scene;
+        scene.bindDocument(&*loaded.document);
+        int labels = 0;
+        for (auto *item : scene.items()) {
+            const auto *label = qgraphicsitem_cast<ComponentLabelItem *>(item);
+            if (!label) continue;
+            ++labels;
+            QCOMPARE(label->text(), QString("Tone control"));
+            QCOMPARE(label->font().pixelSize(), 6);
+            QCOMPARE(label->sceneBoundingRect().center(), position);
+            QCOMPARE(label->sceneTransform().m11(), 1.0);
+            QCOMPARE(label->sceneTransform().m12(), 0.0);
+        }
+        QCOMPARE(labels, 1);
+        QVERIFY(SchematicSvgExporter::render(*loaded.document).contains("Tone control"));
+
+        QVector<ComponentId> pasted;
+        QVERIFY(doc.pasteFragment(doc.copyFragment({id}, {}), {100, 0}, &pasted, nullptr, nullptr));
+        QCOMPARE(pasted.size(), 1);
+        QCOMPARE(doc.component(pasted.first())->value(), QString("Tone control"));
+        QCOMPARE(doc.component(pasted.first())->valueFontSize(), 6);
+    };
+    check(SymbolId("Block.Function"), 30);
+    check(SymbolId("Block.WideFunction"), 50);
+}
 
 void SchematicExportTests::noteAppearanceExport()
 {
@@ -165,6 +221,68 @@ void SchematicExportTests::vectorLabelsFillsAndWhiteBackground()
     { QPainter painter(&image); renderer.render(&painter); }
     QVERIFY(image.save(QCoreApplication::applicationDirPath() + "/svg-export-preview-white.png"));
     QVERIFY(SchematicSvgExporter::write(doc, QCoreApplication::applicationDirPath() + "/svg-export-preview.svg", &error));
+}
+
+void SchematicExportTests::fractionalBoundsFillCenteredViewport()
+{
+    Document doc;
+    const auto first = doc.addComponent(SymbolIds::Resistor, {701.25, -499.75});
+    const auto second = doc.addComponent(SymbolIds::Resistor, {751.75, -499.75});
+    QVERIFY(doc.editProperties({first, second}, {{PropertyEdit::Kind::SetVisible, "reference", {}, {}, false}}));
+    QSvgRenderer renderer(SchematicSvgExporter::render(doc));
+    QVERIFY(renderer.isValid());
+    QCOMPARE(renderer.defaultSize(), QSize(112, 31));
+    QCOMPARE(renderer.viewBoxF(), QRectF(0, 0, 112, 31));
+
+    QImage image(renderer.defaultSize() * 8, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    { QPainter painter(&image); renderer.render(&painter); }
+    QCOMPARE(image.pixelColor(0, 0), QColor(Qt::white));
+    QCOMPARE(image.pixelColor(image.width() - 1, image.height() - 1), QColor(Qt::white));
+    const int y = image.height() / 2;
+    int left = 0;
+    while (left < image.width() && image.pixelColor(left, y) == QColor(Qt::white)) ++left;
+    int right = image.width() - 1;
+    while (right >= 0 && image.pixelColor(right, y) == QColor(Qt::white)) --right;
+    QVERIFY(left < right);
+    QCOMPARE(left, image.width() - 1 - right);
+}
+
+void SchematicExportTests::labelsDoNotExtendExportToCanvasOrigin()
+{
+    Document doc;
+    const auto id = doc.addComponent(SymbolIds::Resistor, {});
+    QVERIFY(doc.setComponentLabels(id, QStringLiteral("R1"), QStringLiteral("22k")));
+    QSvgRenderer original(SchematicSvgExporter::render(doc));
+    QVERIFY(original.isValid());
+    QVERIFY(original.defaultSize().width() < 100);
+
+    for (const QPointF position : {QPointF(-425, -250), QPointF(700, 500)}) {
+        QVERIFY(doc.moveComponent(id, position));
+        SchematicScene scene;
+        scene.bindDocument(&doc);
+        int blocks = 0;
+        for (const auto *item : scene.items()) {
+            if (item->type() != PropertyBlockItem::Type) continue;
+            ++blocks;
+            QRectF rows;
+            for (const auto *child : item->childItems())
+                rows = rows.united(child->sceneBoundingRect());
+            QCOMPARE(item->sceneBoundingRect(), rows);
+        }
+        QCOMPARE(blocks, 1);
+        QSvgRenderer moved(SchematicSvgExporter::render(doc));
+        QVERIFY(moved.isValid());
+        QCOMPARE(moved.viewBoxF(), original.viewBoxF());
+        QCOMPARE(moved.defaultSize(), original.defaultSize());
+
+        QImage expected(original.defaultSize() * 4, QImage::Format_ARGB32_Premultiplied);
+        expected.fill(Qt::transparent);
+        QImage actual = expected;
+        { QPainter painter(&expected); original.render(&painter); }
+        { QPainter painter(&actual); moved.render(&painter); }
+        QCOMPARE(actual, expected);
+    }
 }
 
 void SchematicExportTests::tightBoundsAndTransforms()
@@ -347,11 +465,13 @@ void SchematicExportTests::handDrawnExportMatchesSceneAndTopology()
     auto loaded=Document::fromJsonBytes(doc.toJsonBytes()); QVERIFY(loaded.document);
     QCOMPARE(SchematicSvgExporter::render(*loaded.document),bytes);
     SchematicScene scene; scene.bindDocument(&doc);
-    const QRectF source=scene.itemsBoundingRect().adjusted(-10,-10,10,10);
+    const QRectF padded = scene.itemsBoundingRect().adjusted(-10, -10, 10, 10);
     QSvgRenderer renderer(bytes); QVERIFY(renderer.isValid());
-    // QSvgGenerator serializes decimal coordinates with limited precision.
-    QVERIFY(qAbs(renderer.viewBoxF().width()-source.width())<0.001);
-    QVERIFY(qAbs(renderer.viewBoxF().height()-source.height())<0.001);
+    const QSize size(qCeil(padded.width()), qCeil(padded.height()));
+    QCOMPARE(renderer.defaultSize(), size);
+    QCOMPARE(renderer.viewBoxF(), QRectF(QPointF(), QSizeF(size)));
+    QRectF source = renderer.viewBoxF();
+    source.moveCenter(padded.center());
     QImage canvas(800,400,QImage::Format_ARGB32_Premultiplied); canvas.fill(Qt::white);
     QImage svg=canvas;
     { QPainter p(&canvas); p.setRenderHint(QPainter::Antialiasing); scene.render(&p,QRectF(canvas.rect()),source,Qt::IgnoreAspectRatio); }
@@ -408,8 +528,7 @@ void SchematicExportTests::drawingOptionsExportAndReview()
             QCOMPARE(image.pixelColor(0,0),QColor(Qt::white));
             SchematicScene scene; scene.bindDocument(&doc);
             const auto bounds=scene.itemsBoundingRect().adjusted(-10,-10,10,10);
-            QVERIFY(qAbs(bounds.width()-renderer.viewBoxF().width())<0.001);
-            QVERIFY(qAbs(bounds.height()-renderer.viewBoxF().height())<0.001);
+            QCOMPARE(renderer.defaultSize(), QSize(qCeil(bounds.width()), qCeil(bounds.height())));
             // The filled op-amp body stays opaque white with two unfilled outlines.
             bool filled=false;
             for(auto *item : scene.items()) if(auto *component=qgraphicsitem_cast<ComponentItem *>(item)) {

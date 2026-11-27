@@ -89,6 +89,7 @@ void TstSymbolLibrary::builtinLibraryHasExpectedMetadata()
         {SymbolIds::Potentiometer, "Potentiometer",     "Passives",   "VR",  true},
         {SymbolIds::PresetResistor, "Preset Resistor", "Passives", "VR", true},
         {SymbolId("Inductor"), "Inductor", "Passives", "L", true},
+        {SymbolId("Speaker"), "Speaker", "Passives", "SPK", true},
         {SymbolIds::Diode,         "Diode",             "Semiconductors/Diodes", "D", true},
         {SymbolIds::SchottkyDiode, "Schottky Diode", "Semiconductors/Diodes", "D", true},
         {SymbolIds::ZenerDiode, "Zener Diode", "Semiconductors/Diodes", "D", true},
@@ -124,6 +125,8 @@ void TstSymbolLibrary::builtinLibraryHasExpectedMetadata()
         {SymbolId("StereoJack635"), "6.35 mm Stereo Jack (TRS)", "Connectors", "J", true},
         {SymbolId("StereoJack635.Switched"), "6.35 mm Stereo Jack (TRS) (Switched)", "Connectors", "J", true},
         {SymbolIds::BlockBuffer, "Buffer", "Block Schematics", "B", true},
+        {SymbolId("Block.Function"), "Function Block", "Block Schematics", "B", false},
+        {SymbolId("Block.WideFunction"), "Wide Function Block", "Block Schematics", "B", false},
         {SymbolIds::BlockSummingNode, "Summing Node", "Block Schematics", "B", true},
         {SymbolIds::BlockHighPass, "High Pass Filter", "Block Schematics/Filters", "B", true},
         {SymbolIds::BlockLowPass, "Low Pass Filter", "Block Schematics/Filters", "B", true},
@@ -993,6 +996,8 @@ void TstSymbolLibrary::builtinTerminalsAreFrozen()
     checkTerminals(SymbolIds::Potentiometer, {{"1", -20, 0}, {"2", 20, 0}, {"wiper", 0, -20}});
     if (QTest::currentTestFailed()) return;
     checkTerminals(SymbolIds::Jack, {{"tip", -20, 0}, {"sleeve", 20, 0}});
+    if (QTest::currentTestFailed()) return;
+    checkTerminals(SymbolId("Speaker"), {{"+", -20, -10}, {"-", -20, 10}});
 }
 
 void TstSymbolLibrary::builtinPrimitiveShapes()

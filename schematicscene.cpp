@@ -345,27 +345,38 @@ void SchematicScene::addComponentItems(const Component &component, const Documen
     const auto justification = component.propertyBlockJustification();
     const qreal automaticX = justification == PropertyJustification::Middle ? bounds.center().x()
                           : justification == PropertyJustification::Right ? bounds.right() : bounds.left();
-    block->setPos(component.propertyBlockOffset()
+    const QPointF anchor = component.propertyBlockOffset()
         ? component.position() + *component.propertyBlockOffset()
-        : QPointF(automaticX, bounds.bottom() + kLabelGap));
+        : QPointF(automaticX, bounds.bottom() + kLabelGap);
     qreal below = 0;
     for (const auto &property : component.properties()) {
         if (!property.visible || property.value.isEmpty()) continue;
+        if (def.centeredValue && property.id == "value") {
+            auto *label = new ComponentLabelItem(property.value, component.id(), property.id);
+            QFont valueFont = font;
+            if (component.valueFontSize() > 0) valueFont.setPixelSize(component.valueFontSize());
+            label->setFont(valueFont);
+            label->setPos(component.position() - label->boundingRect().center());
+            label->setZValue(kLabelZ);
+            addItem(label);
+            continue;
+        }
         const bool reference = property.id == "reference";
         const QString text = reference || property.id == "value" ? property.value
                             : property.name + ": " + property.value;
         auto *label = new ComponentLabelItem(text, component.id(), property.id);
         label->setFont(font);
-        block->addToGroup(label);
         const auto textBounds = label->boundingRect();
         const qreal x = justification == PropertyJustification::Middle ? -textBounds.center().x()
                       : justification == PropertyJustification::Right ? -textBounds.right() : -textBounds.left();
         label->setPos(x, below);
+        block->addToGroup(label);
         below += qMax(QFontMetricsF(font).lineSpacing(), label->boundingRect().height());
         label->setZValue(kLabelZ);
         // The block owns the row.
     }
     if (block->childItems().isEmpty()) delete block;
+    else block->setPos(anchor); // Group the finished rows at the origin before translating.
 }
 
 void SchematicScene::updateComponentSelectionAppearance()
