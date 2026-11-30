@@ -103,7 +103,17 @@
         "mono-jack-635.json",
         "mono-jack-635-switched.json",
         "stereo-jack-635.json",
-        "stereo-jack-635-switched.json"
+        "stereo-jack-635-switched.json",
+        "jumper-header-1x2.json",
+        "jumper-header-1x3.json",
+        "jumper-header-2x3.json"
+      ]
+    },
+    {
+      "name": "Switches",
+      "symbols": [
+        "switch-spst.json",
+        "switch-spdt.json"
       ]
     },
     {
@@ -112,7 +122,8 @@
         "block-buffer.json",
         "block-function.json",
         "block-function-wide.json",
-        "block-summing-node.json"
+        "block-summing-node.json",
+        "block-differential-amplifier.json"
       ],
       "children": [
         {

@@ -124,10 +124,16 @@ void TstSymbolLibrary::builtinLibraryHasExpectedMetadata()
         {SymbolId("MonoJack635.Switched"), "6.35 mm Mono Jack (TS) (Switched)", "Connectors", "J", true},
         {SymbolId("StereoJack635"), "6.35 mm Stereo Jack (TRS)", "Connectors", "J", true},
         {SymbolId("StereoJack635.Switched"), "6.35 mm Stereo Jack (TRS) (Switched)", "Connectors", "J", true},
+        {SymbolId("JumperHeader.1x2"), "2-Pin Jumper Header", "Connectors", "JP", true},
+        {SymbolId("JumperHeader.1x3"), "3-Pin Jumper Header", "Connectors", "JP", true},
+        {SymbolId("JumperHeader.2x3"), "2 x 3-Pin Jumper Header", "Connectors", "JP", true},
+        {SymbolId("Switch.SPST"), "SPST Switch", "Switches", "SW", true},
+        {SymbolId("Switch.SPDT"), "SPDT Switch", "Switches", "SW", true},
         {SymbolIds::BlockBuffer, "Buffer", "Block Schematics", "B", true},
         {SymbolId("Block.Function"), "Function Block", "Block Schematics", "B", false},
         {SymbolId("Block.WideFunction"), "Wide Function Block", "Block Schematics", "B", false},
         {SymbolIds::BlockSummingNode, "Summing Node", "Block Schematics", "B", true},
+        {SymbolId("Block.DifferentialAmplifier"), "Differential Amplifier", "Block Schematics", "B", true},
         {SymbolIds::BlockHighPass, "High Pass Filter", "Block Schematics/Filters", "B", true},
         {SymbolIds::BlockLowPass, "Low Pass Filter", "Block Schematics/Filters", "B", true},
         {SymbolIds::BlockBandPass, "Band Pass Filter", "Block Schematics/Filters", "B", true},
@@ -162,6 +168,11 @@ void TstSymbolLibrary::builtinLibraryHasExpectedMetadata()
 
 void TstSymbolLibrary::connectorJackTerminals()
 {
+    checkTerminals(SymbolId("Switch.SPST"), {{"1", -20, 0}, {"2", 20, 0}});
+    checkTerminals(SymbolId("Switch.SPDT"), {{"common", -20, 0}, {"throw1", 20, -10}, {"throw2", 20, 10}});
+    checkTerminals(SymbolId("JumperHeader.1x2"), {{"1", 20, -10}, {"2", 20, 0}});
+    checkTerminals(SymbolId("JumperHeader.1x3"), {{"1", 20, -10}, {"2", 20, 0}, {"3", 20, 10}});
+    checkTerminals(SymbolId("JumperHeader.2x3"), {{"1", -20, -10}, {"2", 20, -10}, {"3", -20, 0}, {"4", 20, 0}, {"5", -20, 10}, {"6", 20, 10}});
     const QMap<QString, QVector<ExpectedTerminal>> connectors{
         {"BarrelJack55", {{"centre", 30, -10}, {"sleeve", 30, 10}}},
         {"BarrelJack55.Switched", {{"centre", 30, -10}, {"sleeve", 30, 10}, {"sleeve_break", 30, 20}}},
@@ -245,7 +256,8 @@ void TstSymbolLibrary::packagedArtworkMatchesTemplates()
 
 void TstSymbolLibrary::blockSymbolsGeometryAndConnectedPersistence()
 {
-    for (const auto &id : {SymbolIds::BlockHighPass, SymbolIds::BlockLowPass,
+    const SymbolId differentialAmplifier("Block.DifferentialAmplifier");
+    for (const auto &id : {differentialAmplifier, SymbolIds::BlockHighPass, SymbolIds::BlockLowPass,
                            SymbolIds::BlockBandPass, SymbolIds::BlockBuffer,
                            SymbolIds::BlockSummingNode,
                            SymbolIds::BlockBandStop,
@@ -258,7 +270,9 @@ void TstSymbolLibrary::blockSymbolsGeometryAndConnectedPersistence()
         const bool summing = id == SymbolIds::BlockSummingNode;
         checkTerminals(id, summing
             ? QVector<ExpectedTerminal>{{"in1", -30, -10}, {"in2", -30, 10}, {"out", 30, 0}}
-            : QVector<ExpectedTerminal>{{"in", -30, 0}, {"out", 30, 0}});
+            : id == differentialAmplifier
+                ? QVector<ExpectedTerminal>{{"in+", -30, -10}, {"in-", -30, 10}, {"out", 30, 0}}
+                : QVector<ExpectedTerminal>{{"in", -30, 0}, {"out", 30, 0}});
         if (QTest::currentTestFailed()) return;
         QCOMPARE(symbol->primitives.first().kind, PrimitiveKind::Polygon);
         QCOMPARE(symbol->primitives.first().points,
@@ -280,9 +294,9 @@ void TstSymbolLibrary::blockSymbolsGeometryAndConnectedPersistence()
         const auto source = document.addComponent(id, {0,0});
         const auto sink = document.addComponent(id, {100,0});
         const int output = symbol->terminals.size() - 1;
-        // Exercise every input, including both independent summing inputs.
+        // Exercise every input, including the independent inputs on two-input blocks.
         for (int input = 0; input < output; ++input) {
-            const QVector<QPointF> corners = summing
+            const QVector<QPointF> corners = symbol->terminals[input].offset.y() != 0
                 ? QVector<QPointF>{{50, 0}, {50, symbol->terminals[input].offset.y()}}
                 : QVector<QPointF>{};
             const auto wire = document.addWire(makeTerminalEndpoint(source, output), corners,

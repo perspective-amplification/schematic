@@ -64,6 +64,7 @@ private slots:
     void svgExportActionShortcutAndState();
     void preferencesDialogLifecycle();
     void propertyJustificationInspector();
+    void renumberReferencesKeepsGatesTogether();
     void propertyEditCommitsOnCanvasClick();
     void functionBlockFontSizeInspector();
     void noteAppearanceControls();
@@ -516,6 +517,68 @@ void DocumentOpenTests::propertyEditCommitsOnCanvasClick()
     }
     window.m_editController->undoStack()->undo();
     QCOMPARE(window.m_document.component(first)->value(), QString("10k"));
+}
+
+void DocumentOpenTests::renumberReferencesKeepsGatesTogether()
+{
+    MainWindow window;
+    auto *action = window.findChild<QAction *>("renumberReferencesAction");
+    QVERIFY(action);
+    QVERIFY(window.m_editMenu->actions().contains(action));
+    QVERIFY(!action->isEnabled());
+
+    const auto add = [&window](QPointF position, const QString &reference) {
+        const auto id = window.m_document.addComponent(SymbolIds::Resistor, position);
+        return window.m_document.setComponentLabels(id, reference, "22k") ? id : kInvalidComponentId;
+    };
+    const auto gateA = add({100, 100}, "SW8a");
+    const auto bare = add({200, 0}, "SW8");
+    const auto gateC = add({0, 0}, "SW8c");
+    const auto gateB = add({100, 0}, "SW8B");
+    const auto right = add({500, 300}, "R1");
+    const auto left = add({400, 300}, "R2");
+    const auto lowerLeft = add({400, 400}, "R9");
+    const auto custom = add({0, -100}, "INPUT");
+    const auto rail = window.m_document.addComponent(SymbolIds::RailVCC, {0, -200});
+    const auto port = window.m_document.addComponent(SymbolIds::PortInput, {100, -200});
+    QVERIFY(gateA && bare && gateC && gateB && right && left && lowerLeft && custom && rail && port);
+    QVERIFY(window.m_document.setComponentLabels(rail, "SW1a", "+9V"));
+    QVERIFY(window.m_document.setComponentLabels(port, "IN8B", "V2"));
+    const auto wire = window.m_document.addWire(makeTerminalEndpoint(left, 1), {},
+                                               makeTerminalEndpoint(right, 0));
+    QVERIFY(wire);
+    const auto before = window.m_document.toJsonBytes();
+    window.m_scene->restoreAfterDocumentChange({{gateA}, {}});
+    QVERIFY(action->isEnabled());
+    action->trigger();
+
+    const auto reference = [&window](ComponentId id) { return window.m_document.component(id)->reference(); };
+    QCOMPARE(reference(gateA), QString("SW2a"));
+    QCOMPARE(reference(gateB), QString("SW2B"));
+    QCOMPARE(reference(gateC), QString("SW2c"));
+    QCOMPARE(reference(bare), QString("SW3"));
+    QCOMPARE(reference(rail), QString("SW1a"));
+    QCOMPARE(reference(port), QString("IN8B"));
+    QCOMPARE(window.m_document.component(rail)->value(), QString("+9V"));
+    QCOMPARE(window.m_document.component(port)->value(), QString("V2"));
+    QCOMPARE(reference(lowerLeft), QString("R1"));
+    QCOMPARE(reference(left), QString("R2"));
+    QCOMPARE(reference(right), QString("R3"));
+    QCOMPARE(reference(custom), QString("INPUT"));
+    QCOMPARE(window.m_document.component(left)->value(), QString("22k"));
+    QCOMPARE(window.m_document.wire(*wire)->start, makeTerminalEndpoint(left, 1));
+    QCOMPARE(window.m_document.wire(*wire)->end, makeTerminalEndpoint(right, 0));
+    QCOMPARE(window.m_scene->selectedComponentIds(), QVector<ComponentId>{gateA});
+
+    auto *history = window.m_editController->undoStack();
+    QCOMPARE(history->count(), 1);
+    const auto after = window.m_document.toJsonBytes();
+    action->trigger();
+    QCOMPARE(history->count(), 1);
+    history->undo();
+    QCOMPARE(window.m_document.toJsonBytes(), before);
+    history->redo();
+    QCOMPARE(window.m_document.toJsonBytes(), after);
 }
 
 void DocumentOpenTests::propertyJustificationInspector()
@@ -1184,7 +1247,7 @@ void DocumentOpenTests::paletteReflowsWithAvailableWidth()
     QCOMPARE(diodes->count(), 4);
     QVERIFY(window.grab().save(QCoreApplication::applicationDirPath() + "/packaged-diodes-palette.png"));
     window.populateSymbolGrid(QStringLiteral("Connectors"));
-    QCOMPARE(window.m_symbolSectionsLayout->itemAt(0)->layout()->count(), 7);
+    QCOMPARE(window.m_symbolSectionsLayout->itemAt(0)->layout()->count(), 10);
 }
 
 void DocumentOpenTests::categoryCollapseReleasesPaletteObjects()

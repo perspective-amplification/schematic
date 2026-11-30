@@ -613,6 +613,15 @@ void MainWindow::createMenus()
     m_renameAction->setEnabled(false); // Enabled only while exactly one component is selected.
     addAction(m_renameAction);
 
+    m_renumberReferencesAction = editMenu->addAction(tr("Renumber References"), this, [this] {
+        if (m_scene->moveInProgress() || !m_propertiesPanel->finishTextEdit()) return;
+        m_editController->commit(tr("Renumber references"), [this] {
+            return m_document.renumberReferences();
+        });
+    });
+    m_renumberReferencesAction->setObjectName("renumberReferencesAction");
+    m_renumberReferencesAction->setEnabled(false);
+
     editMenu->addSeparator();
     auto *preferencesAction = editMenu->addAction(tr("&Preferences…"), this, &MainWindow::onPreferences);
     preferencesAction->setObjectName("preferencesAction");
@@ -1379,6 +1388,8 @@ void MainWindow::updateEditActions()
 {
     if (m_svgExportAction)
         m_svgExportAction->setEnabled(!m_document.components().isEmpty() || !m_document.wires().isEmpty() || !m_document.notes().isEmpty());
+    if (m_renumberReferencesAction)
+        m_renumberReferencesAction->setEnabled(!m_document.components().isEmpty() && !m_scene->moveInProgress());
     if (!m_cutAction) return;
     const auto *mime = QApplication::clipboard()->mimeData();
     if (m_editNoteTextTarget) {

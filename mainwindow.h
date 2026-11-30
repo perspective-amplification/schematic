@@ -139,6 +139,7 @@ private:
     QAction *m_copyAction = nullptr;
     QAction *m_pasteAction = nullptr;
     QAction *m_deleteAction = nullptr;
+    QAction *m_renumberReferencesAction = nullptr;
     QPointer<QLineEdit> m_editTextTarget;
     QPointer<QPlainTextEdit> m_editNoteTextTarget;
     QMenu          *m_toolbarsMenu     = nullptr;

@@ -23,6 +23,7 @@ public:
     void invalidate();
     void focusProperty(const QString &id);
     void focusNote();
+    bool finishTextEdit();
 private:
     void refresh();
     bool refreshNote();
@@ -30,7 +31,6 @@ private:
     void addProperty();
     void renameProperty();
     void updateButtons();
-    bool finishTextEdit();
     void refreshLayouts(const QVector<ComponentId> &targets);
     void refreshJustification(const QVector<ComponentId> &targets);
     void changeNoteAppearance(NoteId id, std::optional<PropertyJustification> justification,

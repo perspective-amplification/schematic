@@ -588,6 +588,66 @@ bool Document::transformSelection(const QVector<ComponentId> &componentIds,
     return true;
 }
 
+bool Document::renumberReferences()
+{
+    static const QRegularExpression referencePattern(QStringLiteral(R"(\A([A-Za-z]+)([0-9]+)([A-Za-z]?)\z)"));
+    struct Numbering {
+        int last = 0;
+        QHash<QString, int> gateNumbers;
+        QSet<QString> reservedNumbers;
+
+        int nextNumber()
+        {
+            do { ++last; } while (reservedNumbers.contains(QString::number(last)));
+            return last;
+        }
+    };
+    QHash<QString, Numbering> numbering;
+    QVector<Component *> ordered;
+    ordered.reserve(m_components.size());
+    for (auto &item : m_components) {
+        const auto *definition = symbol(item.symbolId());
+        const bool signal = definition && (definition->category == QStringLiteral("Signals")
+            || definition->category.startsWith(QStringLiteral("Signals/")));
+        if (signal) {
+            const auto match = referencePattern.match(item.reference());
+            if (match.hasMatch())
+                numbering[match.captured(1)].reservedNumbers.insert(match.captured(2));
+        } else {
+            ordered.append(&item);
+        }
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const Component *a, const Component *b) {
+        const QPointF first = a->position();
+        const QPointF second = b->position();
+        if (first.x() != second.x()) return first.x() < second.x();
+        if (first.y() != second.y()) return first.y() > second.y();
+        return a->id() < b->id();
+    });
+
+    bool changed = false;
+    for (auto *item : ordered) {
+        const auto match = referencePattern.match(item->reference());
+        if (!match.hasMatch()) continue;
+        const QString prefix = match.captured(1);
+        const QString suffix = match.captured(3);
+        auto &series = numbering[prefix];
+        int number;
+        if (suffix.isEmpty()) {
+            number = series.nextNumber();
+        } else {
+            int &group = series.gateNumbers[match.captured(2)];
+            if (group == 0) group = series.nextNumber();
+            number = group;
+        }
+        const QString reference = prefix + QString::number(number) + suffix;
+        if (reference == item->reference()) continue;
+        item->setReference(reference);
+        changed = true;
+    }
+    return changed;
+}
+
 bool Document::setComponentLabels(ComponentId id, const QString &reference, const QString &value)
 {
     return editProperties({id}, {{PropertyEdit::Kind::SetValue, "reference", {}, reference},

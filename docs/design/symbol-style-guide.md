@@ -174,6 +174,11 @@ Use `Semiconductors/Diodes`, `Semiconductors/Transistors`, and IC subcategories 
 - The revised terminal layout uses new `.Compact30` IDs and replaces the original six palette entries; the previous IDs are not aliases for the new geometry.
 - Depletion-mode MOSFETs, four-terminal devices and other variants require separate approval and distinct IDs. Released terminal names, order and positions remain immutable under each ID.
 
+### Switches and jumper headers
+
+- Switches use the `SW` prefix. SPST is drawn open. SPDT has common on the left and two throws on the right, with the blade shown towards the upper throw. Use reference suffixes such as `SW1A` and `SW1B` to identify independently placed poles of a ganged switch.
+- Jumper headers use the `JP` prefix in Connectors. Single-row headers number pins top to bottom. The 2 x 3 header numbers pins in row pairs with odd numbers on the left and even numbers on the right. Pin 1 is filled.
+
 ### Jack connectors (approved)
 
 - Put the 5.5 mm DC barrel and 6.35 mm TS and TRS jack families in `Connectors`, with a visible `J` reference. Draw the plug entry on the left and terminate every lead at x = 30 on the 10-unit grid. Give the barrel jack a rounded centre pin with a collar and a V-shaped sleeve contact. Give the audio jacks a rectangular socket outline and staggered V-shaped contacts.
@@ -205,6 +210,7 @@ These conventions and the current packaged examples were approved on 2026-11-07.
 - Buffer: right-pointing hollow triangle inside the box. Ordered terminals: `in` at (-30, 0), then `out` at (30, 0). Category: `Block Schematics`. ID: `Block.Buffer`.
 - Summing node: sigma inside the box. Ordered terminals: `in1` at (-30, -10), `in2` at (-30, 10), then `out` at (30, 0). Category: `Block Schematics`. ID: `Block.SummingNode`.
 - Function blocks use 40 × 40 or 80 × 40 white boxes with centred, upright Value text and 10-unit leads. Terminal order is input then output, at x = ±30 for the square and ±50 for the wide block. The reference is hidden by default. The instance font size can inherit the drawing label size or be set in Properties.
+- Differential amplifier uses a right-pointing triangle and polarity marks inside the square. Ordered terminals are `in+` at (-30, -10), `in-` at (-30, 10), and `out` at (30, 0). Its ID is `Block.DifferentialAmplifier`.
 - Grid changes do not resize blocks. Released terminal count, order, names and positions remain immutable under the same ID.
 
 #### Filters (approved)

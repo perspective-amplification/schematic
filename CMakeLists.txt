@@ -124,6 +124,11 @@ qt_add_resources(schematiccore symbol_library
         core/symbols/mono-jack-635-switched.json
         core/symbols/stereo-jack-635.json
         core/symbols/stereo-jack-635-switched.json
+        core/symbols/switch-spst.json
+        core/symbols/switch-spdt.json
+        core/symbols/jumper-header-1x2.json
+        core/symbols/jumper-header-1x3.json
+        core/symbols/jumper-header-2x3.json
         core/symbols/block-high-pass.json
         core/symbols/block-low-pass.json
         core/symbols/block-band-pass.json
@@ -131,6 +136,7 @@ qt_add_resources(schematiccore symbol_library
         core/symbols/block-function.json
         core/symbols/block-function-wide.json
         core/symbols/block-summing-node.json
+        core/symbols/block-differential-amplifier.json
         core/symbols/block-band-stop.json
         core/symbols/block-variable-high-pass.json
         core/symbols/block-variable-low-pass.json
