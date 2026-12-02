@@ -135,7 +135,12 @@ qt_add_resources(schematiccore symbol_library
         core/symbols/block-buffer.json
         core/symbols/block-function.json
         core/symbols/block-function-wide.json
+        core/symbols/block-function-directional.json
+        core/symbols/block-function-generic.json
+        core/symbols/block-function-inverse.json
         core/symbols/block-summing-node.json
+        core/symbols/block-inverting-summing-node.json
+        core/symbols/block-distortion.json
         core/symbols/block-differential-amplifier.json
         core/symbols/block-band-stop.json
         core/symbols/block-variable-high-pass.json

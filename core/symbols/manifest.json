@@ -122,7 +122,12 @@
         "block-buffer.json",
         "block-function.json",
         "block-function-wide.json",
+        "block-function-directional.json",
+        "block-function-generic.json",
+        "block-function-inverse.json",
         "block-summing-node.json",
+        "block-inverting-summing-node.json",
+        "block-distortion.json",
         "block-differential-amplifier.json"
       ],
       "children": [

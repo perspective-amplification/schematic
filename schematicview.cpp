@@ -1,6 +1,8 @@
 #include "schematicview.h"
 #include "symbolmimedata.h"
 
+#include <QContextMenuEvent>
+#include <QCursor>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -41,9 +43,11 @@ QPointF SchematicView::pastePosition() const
 
 void SchematicView::setScene(QGraphicsScene *newScene)
 {
+    endPan();
     cancelSelectionBox();
     disconnect(m_boxResetConnection);
     QGraphicsView::setScene(newScene);
+    setSceneRect(QRectF());
     if (auto *schematic = qobject_cast<SchematicScene *>(newScene))
         m_boxResetConnection = connect(schematic, &SchematicScene::selectionGestureReset,
                                       this, &SchematicView::cancelSelectionBox);
@@ -76,6 +80,11 @@ void SchematicView::updateSelectionBox(QPoint position)
 
 void SchematicView::keyPressEvent(QKeyEvent *event)
 {
+    if (m_panButton != Qt::NoButton && event->key() == Qt::Key_Escape) {
+        endPan();
+        event->accept();
+        return;
+    }
     if (m_boxPending && event->key() == Qt::Key_Escape) {
         cancelSelectionBox();
         event->accept();
@@ -88,6 +97,7 @@ void SchematicView::keyPressEvent(QKeyEvent *event)
 
 void SchematicView::focusOutEvent(QFocusEvent *event)
 {
+    endPan();
     cancelSelectionBox();
     if (auto *schematic = qobject_cast<SchematicScene *>(scene())) schematic->cancelMove();
     QGraphicsView::focusOutEvent(event);
@@ -143,16 +153,47 @@ void SchematicView::dropEvent(QDropEvent *event)
     event->accept();
 }
 
-void SchematicView::applyZoom(qreal factor)
+void SchematicView::applyZoom(qreal factor, std::optional<QPointF> viewportPosition)
 {
     const qreal newZoom = qBound(kMinZoom, m_zoomFactor * factor, kMaxZoom);
     if (qFuzzyCompare(newZoom, m_zoomFactor))
         return;
 
     const qreal effectiveFactor = newZoom / m_zoomFactor;
+    const QPoint cursor = viewport()->mapFromGlobal(QCursor::pos());
+    const QPointF anchor = viewportPosition.value_or(
+        viewport()->rect().contains(cursor) ? cursor : viewport()->rect().center());
+    const QPointF sceneAnchor = viewportTransform().inverted().map(anchor);
+    const auto previousAnchor = transformationAnchor();
+    setTransformationAnchor(QGraphicsView::NoAnchor);
     scale(effectiveFactor, effectiveFactor);
+    setTransformationAnchor(previousAnchor);
+    positionScenePoint(sceneAnchor, anchor);
     m_zoomFactor = newZoom;
     emit zoomFactorChanged(m_zoomFactor);
+}
+
+void SchematicView::positionScenePoint(QPointF scenePoint, QPointF viewportPoint)
+{
+    const auto inverse = viewportTransform().inverted();
+    const QRectF viewportBounds{QPointF(), QSizeF(maximumViewportSize())};
+    QRectF required = inverse.mapRect(viewportBounds.adjusted(-2, -2, 2, 2));
+    required.translate(scenePoint - inverse.map(viewportPoint));
+    // A fixed scene rectangle clamps the scrollbars at the edges and centres
+    // the canvas when zoomed far out. Grow only this view's navigation area.
+    if (!sceneRect().contains(required))
+        setSceneRect(sceneRect().united(required));
+
+    const QPointF offset = viewportTransform().map(scenePoint) - viewportPoint;
+    horizontalScrollBar()->setValue(horizontalScrollBar()->value() + qRound(offset.x()));
+    verticalScrollBar()->setValue(verticalScrollBar()->value() + qRound(offset.y()));
+}
+
+void SchematicView::endPan()
+{
+    if (m_panButton == Qt::NoButton) return;
+    m_panButton = Qt::NoButton;
+    viewport()->unsetCursor();
 }
 
 void SchematicView::zoomIn()
@@ -167,9 +208,7 @@ void SchematicView::zoomOut()
 
 void SchematicView::zoomReset()
 {
-    resetTransform();
-    m_zoomFactor = 1.0;
-    emit zoomFactorChanged(m_zoomFactor);
+    applyZoom(1.0 / m_zoomFactor);
 }
 
 void SchematicView::zoomToFit()
@@ -192,9 +231,9 @@ void SchematicView::wheelEvent(QWheelEvent *event)
     const bool control = event->modifiers().testFlag(Qt::ControlModifier);
     if (m_cadStyleMouseWheel != control) {
         if (event->angleDelta().y() > 0)
-            zoomIn();
+            applyZoom(kZoomStep, event->position());
         else if (event->angleDelta().y() < 0)
-            zoomOut();
+            applyZoom(1.0 / kZoomStep, event->position());
         event->accept();
         return;
     }
@@ -210,6 +249,12 @@ void SchematicView::wheelEvent(QWheelEvent *event)
 void SchematicView::mouseMoveEvent(QMouseEvent *event)
 {
     m_pastePointerPosition = event->pos();
+    if (m_panButton != Qt::NoButton) {
+        positionScenePoint(m_panAnchor, event->position());
+        emit mouseScenePositionChanged(mapToScene(event->pos()));
+        event->accept();
+        return;
+    }
     emit mouseScenePositionChanged(mapToScene(event->pos()));
     if (m_boxPending) {
         updateSelectionBox(event->pos());
@@ -222,25 +267,26 @@ void SchematicView::mouseMoveEvent(QMouseEvent *event)
 void SchematicView::mousePressEvent(QMouseEvent *event)
 {
     m_pastePointerPosition = event->pos();
-    if (event->button() == Qt::MiddleButton) {
-        cancelSelectionBox();
-        if (auto *schematic = qobject_cast<SchematicScene *>(scene())) schematic->cancelMove();
-        // Temporarily behave like left-button hand-drag panning without
-        // disturbing custom left-button selection - QGraphicsView's own
-        // ScrollHandDrag implementation only responds to the left button,
-        // so a synthetic left-button press/release is forwarded while the
-        // middle button is actually held.
-        m_middleButtonPanning = true;
-        m_panningWasInteractive = isInteractive();
-        setInteractive(false);
-        setDragMode(QGraphicsView::ScrollHandDrag);
-        QMouseEvent fake(QEvent::MouseButtonPress, event->pos(), event->globalPosition(),
-                         Qt::LeftButton, Qt::LeftButton, event->modifiers());
-        QGraphicsView::mousePressEvent(&fake);
+    if (m_panButton != Qt::NoButton) {
         event->accept();
         return;
     }
-    if (event->button() == Qt::LeftButton && !m_middleButtonPanning) {
+    m_suppressMouseContextMenu = false;
+    auto *schematic = qobject_cast<SchematicScene *>(scene());
+    const QPointF scenePoint = viewportTransform().inverted().map(event->position());
+    const bool rightPan = event->button() == Qt::RightButton && schematic
+        && !schematic->moveInProgress() && schematic->canStartSelectionBox(scenePoint);
+    if (event->button() == Qt::MiddleButton || rightPan) {
+        cancelSelectionBox();
+        if (schematic) schematic->cancelMove();
+        m_panAnchor = scenePoint;
+        m_panButton = event->button();
+        m_suppressMouseContextMenu = rightPan;
+        viewport()->setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::LeftButton) {
         if (auto *schematic = qobject_cast<SchematicScene *>(scene())) {
             if (schematic->canStartSelectionBox(mapToScene(event->pos()))) {
                 emit schematic->selectionInteractionStarted();
@@ -268,17 +314,21 @@ void SchematicView::mouseReleaseEvent(QMouseEvent *event)
         event->accept();
         return;
     }
-    if (m_middleButtonPanning && event->button() == Qt::MiddleButton) {
-        QMouseEvent fake(QEvent::MouseButtonRelease, event->pos(), event->globalPosition(),
-                         Qt::LeftButton, Qt::NoButton, event->modifiers());
-        QGraphicsView::mouseReleaseEvent(&fake);
-        setDragMode(QGraphicsView::NoDrag);
-        setInteractive(m_panningWasInteractive);
-        m_middleButtonPanning = false;
+    if (m_panButton != Qt::NoButton) {
+        if (event->button() == m_panButton) endPan();
         event->accept();
         return;
     }
     QGraphicsView::mouseReleaseEvent(event);
+}
+
+void SchematicView::contextMenuEvent(QContextMenuEvent *event)
+{
+    if (m_suppressMouseContextMenu && event->reason() == QContextMenuEvent::Mouse) {
+        event->accept();
+        return;
+    }
+    QGraphicsView::contextMenuEvent(event);
 }
 
 void SchematicView::setGridSpacing(qreal spacing)

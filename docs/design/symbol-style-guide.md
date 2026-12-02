@@ -211,6 +211,9 @@ These conventions and the current packaged examples were approved on 2026-11-07.
 - Summing node: sigma inside the box. Ordered terminals: `in1` at (-30, -10), `in2` at (-30, 10), then `out` at (30, 0). Category: `Block Schematics`. ID: `Block.SummingNode`.
 - Function blocks use 40 × 40 or 80 × 40 white boxes with centred, upright Value text and 10-unit leads. Terminal order is input then output, at x = ±30 for the square and ±50 for the wide block. The reference is hidden by default. The instance font size can inherit the drawing label size or be set in Properties.
 - Differential amplifier uses a right-pointing triangle and polarity marks inside the square. Ordered terminals are `in+` at (-30, -10), `in-` at (-30, 10), and `out` at (30, 0). Its ID is `Block.DifferentialAmplifier`.
+- Directional function blocks use an outward arrowhead on the output lead. The generic and inverse variants start with the editable labels `f(v)` and `f⁻¹(v)`. Rotate or flip the block to change the flow direction while keeping the label upright.
+- Inverting summing node uses the same terminals as the summing node and draws a minus sign before sigma. Its ID is `Block.InvertingSummingNode`.
+- Distortion uses two vertical antiparallel diodes inside the square. The ordered terminals are `in` at (-30, 0) and `out` at (30, 0). Its ID is `Block.Distortion`.
 - Grid changes do not resize blocks. Released terminal count, order, names and positions remain immutable under the same ID.
 
 #### Filters (approved)

@@ -65,10 +65,43 @@ private slots:
     void cancellationAndTools();
     void mixedDeletionAndSingleMove();
     void viewportEventsPanAndZoom();
+    void wheelZoomKeepsScenePointUnderCursor();
     void groupPreviewCommitUndoAndPivot();
     void moveCancellationAndInvalidRelease();
     void wireOnlyTransformsAndModifierClicks();
 };
+
+void GroupSelectionTests::wheelZoomKeepsScenePointUnderCursor()
+{
+    SchematicScene scene;
+    SelectionView view;
+    view.setScene(&scene);
+    view.setCadStyleMouseWheel(true);
+    view.resize(800, 600);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowActive(&view));
+    view.centerOn(230, -100);
+
+    const auto zoomAt = [&](const QPointF &pointer, int delta) {
+        const QPointF scenePoint = view.viewportTransform().inverted().map(pointer);
+        const qreal zoom = view.zoomFactor();
+        QWheelEvent event(pointer, view.viewport()->mapToGlobal(pointer), QPoint(), QPoint(0, delta),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        view.wheelEvent(&event);
+        QApplication::processEvents();
+        QVERIFY(event.isAccepted());
+        QVERIFY(delta > 0 ? view.zoomFactor() > zoom : view.zoomFactor() < zoom);
+        const auto movement = view.viewportTransform().map(scenePoint) - pointer;
+        QVERIFY2(qAbs(movement.x()) <= 1.0, qPrintable(QString("zoom %1, drift %2 px").arg(view.zoomFactor()).arg(movement.x())));
+        QVERIFY(qAbs(movement.y()) <= 1.0);
+    };
+    zoomAt({181.25, 347.75}, 120);
+    zoomAt({620.5, 133.25}, -120);
+    // At this scale the document's original scene rectangle fits inside
+    // the viewport. The cursor should still stay anchored.
+    for (int i = 0; i < 15; ++i)
+        zoomAt({620.5, 133.25}, -120);
+}
 
 void GroupSelectionTests::pastePositionTracksViewportThroughTransforms()
 {
@@ -857,6 +890,23 @@ void GroupSelectionTests::viewportEventsPanAndZoom()
     view.release(start + QPoint(30, 20), Qt::MiddleButton);
     QVERIFY(view.horizontalScrollBar()->value() != previousScroll);
     QCOMPARE(view.dragMode(), QGraphicsView::NoDrag);
+
+    const QPoint symbol = view.mapFromScene(0, 0);
+    const auto onSymbol = view.mapToScene(symbol);
+    view.press(symbol, Qt::NoModifier, Qt::RightButton);
+    view.move(symbol + QPoint(60, 20), Qt::RightButton);
+    view.release(symbol + QPoint(60, 20), Qt::RightButton);
+    QCOMPARE(view.mapToScene(symbol), onSymbol);
+    scene.restoreSelection({{id}, {}});
+
+    const QPoint empty = view.mapFromScene(-60, -60);
+    const QPoint destination = empty + QPoint(60, 20);
+    const auto onCanvas = view.mapToScene(empty);
+    view.press(empty, Qt::NoModifier, Qt::RightButton);
+    view.move(destination, Qt::RightButton);
+    view.release(destination, Qt::RightButton);
+    QCOMPARE(view.mapToScene(destination), onCanvas);
+    QCOMPARE(scene.selection().components, QVector<ComponentId>{id});
     const qreal previousZoom = view.zoomFactor();
     QWheelEvent wheel(QPointF(200, 200), QPointF(200, 200), {}, QPoint(0, 120),
                        Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);

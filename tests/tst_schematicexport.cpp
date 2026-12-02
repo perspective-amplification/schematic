@@ -50,7 +50,7 @@ private slots:
 
 void SchematicExportTests::functionBlocksKeepTheirNamesUpright()
 {
-    const auto check = [](const SymbolId &kind, qreal terminalOffset) {
+    const auto check = [](const SymbolId &kind, qreal terminalOffset, const QString &defaultName = QStringLiteral("Function")) {
         Document doc;
         const QPointF position(100, 100);
         const auto id = doc.addComponent(kind, position);
@@ -61,7 +61,7 @@ void SchematicExportTests::functionBlocksKeepTheirNamesUpright()
         QCOMPARE(symbol->terminals.size(), 2);
         QCOMPARE(symbol->terminals[0].name, QString("in"));
         QCOMPARE(symbol->terminals[1].name, QString("out"));
-        QCOMPARE(doc.component(id)->value(), QString("Function"));
+        QCOMPARE(doc.component(id)->value(), defaultName);
         QVERIFY(!doc.component(id)->property("reference")->visible);
         QCOMPARE(doc.component(id)->terminalPosition(0, *symbol), position - QPointF(terminalOffset, 0));
         QCOMPARE(doc.component(id)->terminalPosition(1, *symbol), position + QPointF(terminalOffset, 0));
@@ -99,6 +99,9 @@ void SchematicExportTests::functionBlocksKeepTheirNamesUpright()
     };
     check(SymbolId("Block.Function"), 30);
     check(SymbolId("Block.WideFunction"), 50);
+    check(SymbolId("Block.DirectionalFunction"), 30, QStringLiteral("Function"));
+    check(SymbolId("Block.GenericFunction"), 30, QStringLiteral("f(v)"));
+    check(SymbolId("Block.InverseFunction"), 30, QStringLiteral("f\u207b\u00b9(v)"));
 }
 
 void SchematicExportTests::noteAppearanceExport()

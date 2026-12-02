@@ -132,7 +132,12 @@ void TstSymbolLibrary::builtinLibraryHasExpectedMetadata()
         {SymbolIds::BlockBuffer, "Buffer", "Block Schematics", "B", true},
         {SymbolId("Block.Function"), "Function Block", "Block Schematics", "B", false},
         {SymbolId("Block.WideFunction"), "Wide Function Block", "Block Schematics", "B", false},
+        {SymbolId("Block.DirectionalFunction"), "Directional Function Block", "Block Schematics", "B", false},
+        {SymbolId("Block.GenericFunction"), "Generic Function Block", "Block Schematics", "B", false},
+        {SymbolId("Block.InverseFunction"), "Inverse Function Block", "Block Schematics", "B", false},
         {SymbolIds::BlockSummingNode, "Summing Node", "Block Schematics", "B", true},
+        {SymbolId("Block.InvertingSummingNode"), "Inverting Summing Node", "Block Schematics", "B", true},
+        {SymbolId("Block.Distortion"), "Distortion", "Block Schematics", "B", true},
         {SymbolId("Block.DifferentialAmplifier"), "Differential Amplifier", "Block Schematics", "B", true},
         {SymbolIds::BlockHighPass, "High Pass Filter", "Block Schematics/Filters", "B", true},
         {SymbolIds::BlockLowPass, "Low Pass Filter", "Block Schematics/Filters", "B", true},
@@ -260,6 +265,8 @@ void TstSymbolLibrary::blockSymbolsGeometryAndConnectedPersistence()
     for (const auto &id : {differentialAmplifier, SymbolIds::BlockHighPass, SymbolIds::BlockLowPass,
                            SymbolIds::BlockBandPass, SymbolIds::BlockBuffer,
                            SymbolIds::BlockSummingNode,
+                           SymbolId("Block.InvertingSummingNode"),
+                           SymbolId("Block.Distortion"),
                            SymbolIds::BlockBandStop,
                            SymbolIds::BlockVariableHighPass,
                            SymbolIds::BlockVariableLowPass,
@@ -267,7 +274,7 @@ void TstSymbolLibrary::blockSymbolsGeometryAndConnectedPersistence()
                            SymbolIds::BlockVariableBandStop}) {
         const auto *symbol = builtinSymbolLibrary().find(id);
         QVERIFY(symbol);
-        const bool summing = id == SymbolIds::BlockSummingNode;
+        const bool summing = id == SymbolIds::BlockSummingNode || id == SymbolId("Block.InvertingSummingNode");
         checkTerminals(id, summing
             ? QVector<ExpectedTerminal>{{"in1", -30, -10}, {"in2", -30, 10}, {"out", 30, 0}}
             : id == differentialAmplifier

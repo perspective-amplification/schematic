@@ -1,4 +1,5 @@
 #include "symbolrenderer.h"
+#include <QFontMetricsF>
 
 #include <QPainter>
 #include <QPen>
@@ -132,6 +133,14 @@ void SymbolRenderer::paintPreview(QPainter *painter, const LibrarySymbol &symbol
     for (const RenderedSymbolPrimitive &primitive : artwork) {
         painter->setBrush(fillBrush(primitive));
         painter->drawPath(primitive.path);
+    }
+    if (symbol.centeredValue && !symbol.defaultValue.isEmpty()) {
+        QFont font = painter->font();
+        font.setPixelSize(11);
+        painter->setRenderHint(QPainter::TextAntialiasing, true);
+        const QRectF ink = QFontMetricsF(font).tightBoundingRect(symbol.defaultValue);
+        painter->setFont(font);
+        painter->drawText(-ink.center(), symbol.defaultValue);
     }
     painter->restore();
 }

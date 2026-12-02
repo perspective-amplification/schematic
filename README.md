@@ -42,7 +42,7 @@ Copy includes selected components and explicitly selected wires. Copied branches
 
 ## Preferences
 
-Open **Edit > Preferences…** or press **Ctrl+,** for the tabbed Preferences dialog. **General > CAD-style mouse wheel** is enabled by default: wheel zooms and Ctrl+wheel scrolls vertically. Disable it for wheel scrolling and Ctrl+wheel zoom. **Appearance** sets the property block grid spacing (default **2 units**), independently of the document grid. **OK** saves and applies changes immediately and remembers them across sessions; **Cancel**, Escape, or window close discards them. Changing spacing does not reposition existing blocks.
+Open **Edit > Preferences…** or press **Ctrl+,** for the tabbed Preferences dialog. **General > CAD-style mouse wheel** is enabled by default: wheel zooms and Ctrl+wheel scrolls vertically. Disable it for wheel scrolling and Ctrl+wheel zoom. Zoom stays anchored at the mouse pointer. Hold and drag with the middle mouse button to pan, or with the right mouse button over empty canvas in Select mode. **Appearance** sets the property block grid spacing (default **2 units**), independently of the document grid. **OK** saves and applies changes immediately and remembers them across sessions; **Cancel**, Escape, or window close discards them. Changing spacing does not reposition existing blocks.
 
 ## SVG export
 

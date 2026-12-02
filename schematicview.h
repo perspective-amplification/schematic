@@ -50,13 +50,16 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
     void drawBackground(QPainter *painter, const QRectF &rect) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
 
 private:
-    void applyZoom(qreal factor);
+    void applyZoom(qreal factor, std::optional<QPointF> viewportPosition = std::nullopt);
+    void positionScenePoint(QPointF scenePoint, QPointF viewportPoint);
+    void endPan();
     void cancelSelectionBox();
     void updateSelectionBox(QPoint position);
     bool m_boxPending = false;
@@ -79,11 +82,9 @@ private:
     std::optional<QPoint> m_pastePointerPosition;
     qreal m_gridSpacingMinor = 10.0;
 
-    // Middle-button panning temporarily swaps to ScrollHandDrag (which
-    // requires a fake left-button press) without disturbing custom box
-    // selection or the configured wheel behaviour.
-    bool m_middleButtonPanning = false;
-    bool m_panningWasInteractive = true;
+    Qt::MouseButton m_panButton = Qt::NoButton;
+    QPointF m_panAnchor;
+    bool m_suppressMouseContextMenu = false;
 };
 
 #endif // SCHEMATICVIEW_H
