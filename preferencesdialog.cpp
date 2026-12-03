@@ -116,16 +116,14 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
     m_shownHandDrawnLabelSize = m_handDrawnLabelFontSize->value();
     m_shownHandDrawnNoteSize = m_handDrawnNoteFontSize->value();
     fontGrid->setColumnStretch(1, 1); fontGrid->setColumnStretch(2, 1);
-    m_embedSvgFont = new QCheckBox(tr("Embed the drawing's font in SVG exports"), fonts);
+    m_embedSvgFont = new QCheckBox(tr("Embed the current style's font in SVG exports"), fonts);
     m_embedSvgFont->setObjectName("embedSvgFont");
     m_embedSvgFont->setChecked(SchematicFont::embedInSvg());
-    m_embedSvgFont->setToolTip(tr("Exported SVG files carry the font for the drawing's style, so browsers show it "
+    m_embedSvgFont->setToolTip(tr("Exported SVG files carry the font for the current drawing style, so browsers show it "
                                   "without it being installed. Only enable this for fonts whose licence allows redistribution."));
     fontGrid->addWidget(m_embedSvgFont, 5, 0, 1, 3);
     form->addRow(fonts);
-    auto *handDrawn = new QGroupBox(tr("Hand-drawn style — current schematic"), appearance);
-    m_handDrawnGroup = handDrawn;
-    handDrawn->setEnabled(false);
+    auto *handDrawn = new QGroupBox(tr("Hand-drawn style - all drawings"), appearance);
     handDrawn->setObjectName("handDrawnPreferencesGroup");
     auto *drawingForm = new QFormLayout(handDrawn);
     m_drawingVariation = new QComboBox(handDrawn);
@@ -141,10 +139,15 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
     m_drawingLooseness->setObjectName("drawingLooseness");
     m_drawingLooseness->setRange(0,300); m_drawingLooseness->setDecimals(0);
     m_drawingLooseness->setSingleStep(10); m_drawingLooseness->setSuffix(tr(" %"));
-    m_drawingLooseness->setValue(100);
     m_drawingLooseness->setToolTip(tr("0% keeps exact geometry; 100% is the original hand-drawn look; 300% gives the loosest strokes"));
     drawingForm->addRow(tr("Looseness:"), m_drawingLooseness);
     form->addRow(handDrawn);
+    const DrawingOptions saved = DrawingOptions::saved();
+    m_drawingVariation->setCurrentIndex(saved.consistent() ? 1 : 0);
+    m_drawingStrokes->setCurrentIndex(saved.strokes - 1);
+    m_initialLooseness = saved.looseness;
+    m_drawingLooseness->setValue(m_initialLooseness * 100);
+    m_initialDisplayedLooseness = m_drawingLooseness->value();
     tabs->addTab(appearance, tr("Appearance"));
     layout->addWidget(tabs);
 
@@ -163,6 +166,11 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
         QSettings().setValue("appearance/labelFontSize", m_labelFontSize->value());
         QSettings().setValue("appearance/noteFontSize", m_noteFontSize->value());
         QSettings().setValue("export/embedSvgFont", m_embedSvgFont->isChecked());
+        DrawingOptions drawing = DrawingOptions::saved();
+        drawing.variation = drawingVariation();
+        drawing.strokes = drawingStrokes();
+        drawing.looseness = drawingLooseness();
+        drawing.saveAppearance();
         QSettings().setValue("appearance/propertyBlockGridSpacing", propertyBlockGridSpacing());
         QSettings().setValue("general/cadStyleMouseWheel", cadStyleMouseWheel());
         QSettings().setValue("general/keepPlacingSymbols", keepPlacingSymbols());
@@ -170,16 +178,6 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
     });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     layout->addWidget(buttons);
-}
-
-void PreferencesDialog::setDrawingOptions(const Document &document)
-{
-    m_drawingVariation->setCurrentIndex(document.drawingVariation() == DrawingVariation::Consistent ? 1 : 0);
-    m_drawingStrokes->setCurrentIndex(document.drawingStrokes()-1);
-    m_initialLooseness = document.drawingLooseness();
-    m_drawingLooseness->setValue(m_initialLooseness*100);
-    m_initialDisplayedLooseness = m_drawingLooseness->value();
-    m_handDrawnGroup->setEnabled(document.drawingStyle() == DrawingStyle::HandDrawn);
 }
 
 DrawingVariation PreferencesDialog::drawingVariation() const

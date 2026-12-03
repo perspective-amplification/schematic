@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QMimeData>
+#include <QActionGroup>
 #include <QMenu>
 #include <QMenuBar>
 #include <QComboBox>
@@ -57,7 +58,7 @@ class DocumentOpenTests : public QObject
 private slots:
     void globalFontPreferences();
     void drawingOptionsControls();
-    void drawingStyleControlUndoAndLoad();
+    void drawingStyleIsGlobal();
     void textNotesPlacementPropertiesClipboard();
     void recentFilesReopenPersistAndClear();
     void recentFilesLimitAndSuccessfulSaves();
@@ -1562,35 +1563,87 @@ void DocumentOpenTests::textNotesPlacementPropertiesClipboard()
 QTEST_MAIN(DocumentOpenTests)
 #include "tst_documentopen.moc"
 
-void DocumentOpenTests::drawingStyleControlUndoAndLoad()
+namespace {
+// Drawing style and appearance are application settings; keep tests away
+// from the real user's preferences.
+struct IsolatedSettings
 {
-    MainWindow window;
+    QString oldOrg = QCoreApplication::organizationName(), oldApp = QCoreApplication::applicationName();
+    QSettings::Format oldFormat = QSettings::defaultFormat();
+    QTemporaryDir directory;
+    explicit IsolatedSettings(const QString &app)
+    {
+        QCoreApplication::setOrganizationName("SchematicDrawingTests"); QCoreApplication::setApplicationName(app);
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+    }
+    ~IsolatedSettings()
+    {
+        QSettings::setDefaultFormat(oldFormat);
+        QCoreApplication::setOrganizationName(oldOrg); QCoreApplication::setApplicationName(oldApp);
+    }
+};
+}
+
+void DocumentOpenTests::drawingStyleIsGlobal()
+{
+    IsolatedSettings isolated("DrawingStyle"); QVERIFY(isolated.directory.isValid());
+    MainWindow window, other;
     auto *combo=window.findChild<QComboBox *>("drawingStyleCombo"); QVERIFY(combo);
-    QCOMPARE(combo->currentIndex(),0);
+    auto *otherCombo=other.findChild<QComboBox *>("drawingStyleCombo"); QVERIFY(otherCombo);
+    QVERIFY(window.findChild<QMenu *>("drawingStyleMenu"));
+    const auto actions=window.m_drawingStyleActions->actions(), otherActions=other.m_drawingStyleActions->actions();
+    QCOMPARE(actions.size(),2);
+    QCOMPARE(combo->currentIndex(),0); QVERIFY(actions[0]->isChecked()); QVERIFY(!actions[1]->isChecked());
+    window.m_document.addComponent(SymbolIds::Resistor,{});
+    window.m_scene->restoreAfterDocumentChange({});
+    const auto before=window.m_document.toJsonBytes();
+    const int history=window.m_editController->undoStack()->index();
+
+    // The toolbar selector changes every window, not the document or history.
     combo->setCurrentIndex(1);
-    QCOMPARE(window.m_document.drawingStyle(),DrawingStyle::HandDrawn);
-    window.m_editController->undoStack()->undo(); QCOMPARE(combo->currentIndex(),0);
-    window.m_editController->undoStack()->redo(); QCOMPARE(combo->currentIndex(),1);
-    window.m_document.setDrawingStyle(DrawingStyle::Standard);
-    window.syncGridControls(); QCOMPARE(combo->currentIndex(),0);
+    QVERIFY(DrawingOptions::saved().handDrawn());
+    for(auto *current : {&window,&other}) QVERIFY(current->m_scene->drawingOptions().handDrawn());
+    QCOMPARE(otherCombo->currentIndex(),1); QVERIFY(otherActions[1]->isChecked()); QVERIFY(actions[1]->isChecked());
+    QCOMPARE(window.m_document.toJsonBytes(),before);
+    QCOMPARE(window.m_editController->undoStack()->index(),history);
+    QVERIFY(window.m_editController->undoStack()->isClean());
+
+    // View > Drawing Style does the same.
+    otherActions[0]->trigger();
+    QVERIFY(!DrawingOptions::saved().handDrawn());
+    for(auto *current : {&window,&other}) QVERIFY(!current->m_scene->drawingOptions().handDrawn());
+    QCOMPARE(combo->currentIndex(),0); QVERIFY(actions[0]->isChecked());
+
+    // Opening an older document that stored Hand-drawn keeps the editor style.
     QTemporaryDir directory; QVERIFY(directory.isValid());
-    Document handDrawn; handDrawn.setDrawingStyle(DrawingStyle::HandDrawn);
+    auto legacy=window.m_document.toJson();
+    legacy["formatVersion"]=13; legacy["drawingStyle"]="hand-drawn"; legacy["drawingVariation"]="consistent";
+    legacy["drawingStrokes"]=2; legacy["drawingLooseness"]=2.0;
     QFile file(directory.filePath("style.schematic")); QVERIFY(file.open(QIODevice::WriteOnly));
-    file.write(handDrawn.toJsonBytes()); file.close();
+    file.write(QJsonDocument(legacy).toJson()); file.close();
     window.m_editController->resetHistory();
-    QVERIFY(window.openDocumentFrom(file.fileName())); QCOMPARE(combo->currentIndex(),1);
-    window.onNew(); QCOMPARE(combo->currentIndex(),0);
-    window.m_editController->resetHistory();
+    QVERIFY(window.openDocumentFrom(file.fileName()));
+    QCOMPARE(combo->currentIndex(),0); QVERIFY(!window.m_scene->drawingOptions().handDrawn());
+
+    // New windows start in the saved style.
+    MainWindow::applyDrawingStyle(DrawingStyle::HandDrawn);
+    MainWindow third;
+    QCOMPARE(third.findChild<QComboBox *>("drawingStyleCombo")->currentIndex(),1);
+    QVERIFY(third.m_scene->drawingOptions().handDrawn());
+    window.m_editController->resetHistory(); other.m_editController->resetHistory();
 }
 
 void DocumentOpenTests::drawingOptionsControls()
 {
-    MainWindow window;
+    IsolatedSettings isolated("DrawingOptions"); QVERIFY(isolated.directory.isValid());
+    MainWindow window, other;
     QVERIFY(!window.findChild<QComboBox *>("drawingVariationCombo"));
     QVERIFY(!window.findChild<QComboBox *>("drawingStrokesCombo"));
-    auto *style=window.findChild<QComboBox *>("drawingStyleCombo"); QVERIFY(style);
-    style->setCurrentIndex(1);
+    window.m_document.addComponent(SymbolIds::Resistor,{});
+    window.m_scene->restoreAfterDocumentChange({});
     const auto before=window.m_document.toJsonBytes();
+    const int history=window.m_editController->undoStack()->index();
     auto changeOptions=[&](bool accept) {
         bool found=false;
         QTimer::singleShot(0,&window,[&] {
@@ -1600,6 +1653,7 @@ void DocumentOpenTests::drawingOptionsControls()
             auto *variation=dialog->findChild<QComboBox *>("drawingVariationCombo");
             auto *strokes=dialog->findChild<QComboBox *>("drawingStrokesCombo");
             auto *looseness=dialog->findChild<QDoubleSpinBox *>("drawingLooseness");
+            // Enabled while the Standard style is in use: these are editor settings.
             found=variation && strokes && looseness && variation->isEnabled();
             if(found) {
                 variation->setCurrentIndex(1); strokes->setCurrentIndex(1); looseness->setValue(200);
@@ -1610,19 +1664,24 @@ void DocumentOpenTests::drawingOptionsControls()
         });
         window.onPreferences(); QVERIFY(found);
     };
-    changeOptions(false); QCOMPARE(window.m_document.toJsonBytes(),before);
+    changeOptions(false); QVERIFY(DrawingOptions::saved()==DrawingOptions{});
     changeOptions(true);
-    QCOMPARE(window.m_document.drawingVariation(),DrawingVariation::Consistent);
-    QCOMPARE(window.m_document.drawingStrokes(),2); QCOMPARE(window.m_document.drawingLooseness(),2.0);
-    window.m_editController->undoStack()->undo(); QCOMPARE(window.m_document.toJsonBytes(),before);
-    window.m_editController->undoStack()->redo(); QCOMPARE(window.m_document.drawingLooseness(),2.0);
-    PreferencesDialog reopened; reopened.setDrawingOptions(window.m_document);
+    const auto saved=DrawingOptions::saved();
+    QCOMPARE(saved.variation,DrawingVariation::Consistent); QCOMPARE(saved.strokes,2); QCOMPARE(saved.looseness,2.0);
+    QVERIFY(!saved.handDrawn());
+    for(auto *current : {&window,&other}) QVERIFY(current->m_scene->drawingOptions()==saved);
+    QCOMPARE(window.m_document.toJsonBytes(),before);
+    QCOMPARE(window.m_editController->undoStack()->index(),history);
+    PreferencesDialog reopened;
     QCOMPARE(reopened.drawingLooseness(),2.0); QCOMPARE(reopened.drawingStrokes(),2);
-    window.m_document.setDrawingLooseness(1.234567); reopened.setDrawingOptions(window.m_document);
-    QCOMPARE(reopened.drawingLooseness(),1.234567);
-    window.m_document.setDrawingStyle(DrawingStyle::Standard); reopened.setDrawingOptions(window.m_document);
-    QVERIFY(!reopened.findChild<QComboBox *>("drawingVariationCombo")->isEnabled());
-    window.m_editController->resetHistory();
+    QCOMPARE(reopened.drawingVariation(),DrawingVariation::Consistent);
+    // Reopening and accepting keeps finer saved precision than the spin box shows.
+    QSettings().setValue("drawing/looseness",1.234567);
+    PreferencesDialog precise; QCOMPARE(precise.drawingLooseness(),1.234567);
+    for(const auto &value : {QVariant("bad"),QVariant(-1),QVariant(3.5)}) {
+        QSettings().setValue("drawing/looseness",value); QCOMPARE(DrawingOptions::saved().looseness,1.0);
+    }
+    window.m_editController->resetHistory(); other.m_editController->resetHistory();
 }
 
 void DocumentOpenTests::globalFontPreferences()
@@ -1705,15 +1764,15 @@ void DocumentOpenTests::globalFontPreferences()
     QCOMPARE(window.m_scene->selection().components,QVector<ComponentId>{id});
     // Switching the drawing to Hand-drawn switches its text to the hand-drawn fonts.
     window.m_drawingStyleCombo->setCurrentIndex(1);
-    QCOMPARE(window.m_document.drawingStyle(),Hand);
+    QVERIFY(window.m_scene->drawingOptions().handDrawn());
     bool handLabel=false, handNote=false;
     for(auto *item:window.m_scene->items()) {
         if(auto *text=qgraphicsitem_cast<ComponentLabelItem *>(item)) { QCOMPARE(text->font(),SchematicFont::labels(Hand)); handLabel=true; }
         if(auto *note=qgraphicsitem_cast<NoteItem *>(item)) { QCOMPARE(note->font(),SchematicFont::notes(Hand)); handNote=true; }
     }
     QVERIFY(handLabel); QVERIFY(handNote);
-    window.m_editController->undoStack()->undo();
-    QCOMPARE(window.m_document.drawingStyle(),DrawingStyle::Standard);
+    window.m_drawingStyleCombo->setCurrentIndex(0);
+    QVERIFY(!window.m_scene->drawingOptions().handDrawn());
     PreferencesDialog reopened;
     QCOMPARE(reopened.findChild<QSpinBox *>("labelFontSize")->value(),12);
     QCOMPARE(reopened.findChild<QSpinBox *>("noteFontSize")->value(),15);

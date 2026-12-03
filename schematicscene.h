@@ -6,6 +6,7 @@
 #include "symbolid.h"
 #include "documentselection.h"
 #include "document.h"
+#include "drawingoptions.h"
 
 #include <QGraphicsScene>
 
@@ -51,6 +52,10 @@ public:
     ~SchematicScene() override;
     qreal propertyBlockGridSpacing() const { return m_propertyBlockGridSpacing; }
     void setPropertyBlockGridSpacing(qreal spacing);
+    // Application-wide drawing style; starts from the saved preference.
+    // Changing it re-renders without touching the document.
+    const DrawingOptions &drawingOptions() const { return m_drawingOptions; }
+    void setDrawingOptions(const DrawingOptions &options);
 
     // Binds document as the scene's live, mutable data source and performs
     // an immediate full rebuild from it. Every interactive handler
@@ -175,6 +180,7 @@ private:
 
     Document *m_document = nullptr;
     qreal m_propertyBlockGridSpacing = 2.0;
+    DrawingOptions m_drawingOptions = DrawingOptions::saved();
     EditCommitter m_editCommitter;
     EditMode m_mode = EditMode::Select;
     bool m_keepPlacingSymbols = false;

@@ -266,7 +266,7 @@ void SchematicScene::renderDocument(const Document &document, const Selection &r
     clear();
     m_segmentHighlight = nullptr;
     m_wirePreviewItem = nullptr; // clear() already deleted the item itself.
-    const QFont noteFont = SchematicFont::notes(document.drawingStyle());
+    const QFont noteFont = SchematicFont::notes(m_drawingOptions.style);
     for (const auto &note : document.notes()) addItem(new NoteItem(note, noteFont));
     for (const WireRoute &route : document.wires())
         addWireItems(route);
@@ -288,8 +288,8 @@ void SchematicScene::addWireItems(const WireRoute &route)
         path.lineTo(route.vertices[i]);
 
     auto *item = new WireItem(route.id);
-    if (m_document && m_document->drawingStyle() == DrawingStyle::HandDrawn)
-        path = SymbolRenderer::handDrawnWire(path, route.id, m_document->drawingStrokes(), m_document->drawingLooseness());
+    if (m_drawingOptions.handDrawn())
+        path = SymbolRenderer::handDrawnWire(path, route.id, m_drawingOptions.strokes, m_drawingOptions.looseness);
     item->setPath(path);
     item->setPen(QPen(Qt::black, kLineWidth));
     item->setFlag(QGraphicsItem::ItemIsSelectable, true);
@@ -314,9 +314,9 @@ void SchematicScene::addComponentItems(const Component &component, const Documen
     const qreal degrees = static_cast<qreal>(static_cast<int>(component.rotation()));
 
     auto *artwork = new ComponentItem(component.id());
-    const auto primitives = document.drawingStyle() == DrawingStyle::HandDrawn
+    const auto primitives = m_drawingOptions.handDrawn()
         ? SymbolRenderer::handDrawnPrimitives(def, component.id(),
-            document.drawingVariation() == DrawingVariation::Consistent, document.drawingStrokes(), document.drawingLooseness())
+            m_drawingOptions.consistent(), m_drawingOptions.strokes, m_drawingOptions.looseness)
         : SymbolRenderer::primitives(def);
     for (const RenderedSymbolPrimitive &primitive : primitives) {
         auto *primitiveItem = new ComponentPrimitiveItem(primitive.path, primitive.secondaryPath);
@@ -338,7 +338,7 @@ void SchematicScene::addComponentItems(const Component &component, const Documen
     // retain property/owner IDs for selection and inspector navigation.
     const QRectF bounds = artwork->sceneBoundingRect();
 
-    const QFont font = SchematicFont::labels(document.drawingStyle());
+    const QFont font = SchematicFont::labels(m_drawingOptions.style);
 
     auto *block = new PropertyBlockItem(component.id());
     block->setZValue(kLabelZ); addItem(block);
@@ -406,6 +406,13 @@ void SchematicScene::updateComponentSelectionAppearance()
     for (auto *item : sceneItems)
         if (auto *label = qgraphicsitem_cast<ComponentLabelItem *>(item))
             label->setBrush(selected.contains(label->componentId()) ? Qt::red : Qt::black);
+}
+
+void SchematicScene::setDrawingOptions(const DrawingOptions &options)
+{
+    if (options == m_drawingOptions) return;
+    m_drawingOptions = options;
+    rebuild();
 }
 
 void SchematicScene::setPropertyBlockGridSpacing(qreal spacing)

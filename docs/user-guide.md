@@ -40,13 +40,15 @@ Copy includes selected components and explicitly selected wires. Copied branches
 
 Open **Edit > Preferences…** or press **Ctrl+,** for the tabbed Preferences dialog. **General > CAD-style mouse wheel** is enabled by default: wheel zooms and Ctrl+wheel scrolls vertically. Disable it for wheel scrolling and Ctrl+wheel zoom. Zoom stays anchored at the mouse pointer. Hold and drag with the middle mouse button to pan, or with the right mouse button over empty canvas in Select mode. **Appearance** sets the property block grid spacing (default **2 units**), independently of the document grid. **OK** saves and applies changes immediately and remembers them across sessions; **Cancel**, Escape, or window close discards them. Changing spacing does not reposition existing blocks.
 
-Preferences > Appearance also provides schematic font families, label/note sizes and previews, set separately for the Standard and Hand-drawn drawing styles. Each drawing uses the fonts for its style, on the canvas and in SVG exports. Standard defaults are 8-unit labels and 10-unit notes; Hand-drawn follows Standard until you change it. Installed script fonts are available through the font picker.
+**Drawing style** (Standard or Hand-drawn) is how you view schematics, not part of a schematic. Choose it from the **Drawing style** selector on the View toolbar or from **View > Drawing Style**; it applies to every open window and to SVG export, and is remembered across sessions. It does not modify the schematic or its undo history. **Preferences > Appearance > Hand-drawn style** sets the variation, strokes and looseness used by the hand-drawn style. Schematics saved by earlier versions with a stored drawing style open in your current style.
+
+Preferences > Appearance also provides schematic font families, label/note sizes and previews, set separately for the Standard and Hand-drawn drawing styles. The fonts for the current style are used on the canvas and in SVG exports. Standard defaults are 8-unit labels and 10-unit notes; Hand-drawn follows Standard until you change it. Installed script fonts are available through the font picker.
 
 ## SVG export
 
 Use **File > SVG Export**, **Ctrl+E**, or the page-and-arrow icon on the File toolbar. Export includes the whole committed schematic and its visible labels, fitted with a small margin on a transparent background. It preserves vector artwork and white symbol fills; text remains editable. Grid, selection highlights and unfinished edits are excluded. The save dialog supplies the `.svg` suffix. Export does not change the schematic filename or saved/undo state.
 
-To make text look right on machines without your schematic font, enable **Embed the drawing's font in SVG exports** in Preferences > Appearance. Exports then carry the font for the drawing's style (adding roughly the font file's size) and browsers display it. Only enable this for fonts whose licence allows redistribution, such as SIL Open Font Licence fonts like Patrick Hand. Fonts that forbid embedding are skipped with a status-bar message.
+To make text look right on machines without your schematic font, enable **Embed the current style's font in SVG exports** in Preferences > Appearance. Exports then carry the font for the current drawing style (adding roughly the font file's size) and browsers display it. Only enable this for fonts whose licence allows redistribution, such as SIL Open Font Licence fonts like Patrick Hand. Fonts that forbid embedding are skipped with a status-bar message.
 
 ## OTA bias position
 

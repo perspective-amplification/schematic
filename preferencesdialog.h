@@ -2,7 +2,7 @@
 #define PREFERENCESDIALOG_H
 
 #include <QDialog>
-#include "document.h"
+#include "drawingoptions.h"
 class QComboBox;
 class QFontComboBox;
 class QSpinBox;
@@ -20,7 +20,6 @@ public:
     bool cadStyleMouseWheel() const;
     static bool savedKeepPlacingSymbols();
     bool keepPlacingSymbols() const;
-    void setDrawingOptions(const Document &document);
     DrawingVariation drawingVariation() const;
     int drawingStrokes() const;
     qreal drawingLooseness() const;
@@ -38,7 +37,6 @@ private:
     QComboBox *m_drawingVariation;
     QComboBox *m_drawingStrokes;
     QDoubleSpinBox *m_drawingLooseness;
-    QWidget *m_handDrawnGroup;
     qreal m_initialLooseness = 1.0;
     qreal m_initialDisplayedLooseness = 100;
     QDoubleSpinBox *m_propertyGrid;

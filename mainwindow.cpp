@@ -636,6 +636,21 @@ void MainWindow::createMenus()
     auto *zoomResetAction = viewMenu->addAction(tr("&Reset Zoom"), m_view, &SchematicView::zoomReset);
     zoomResetAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
 
+    // Drawing style is how schematics are viewed, shared by every window
+    // and SVG export; it is not saved in documents or undo history.
+    auto *styleMenu = viewMenu->addMenu(tr("&Drawing Style"));
+    styleMenu->setObjectName("drawingStyleMenu");
+    m_drawingStyleActions = new QActionGroup(this);
+    m_drawingStyleActions->setExclusive(true);
+    for (const auto &[label, style] : {std::pair{tr("&Standard"), DrawingStyle::Standard},
+                                       std::pair{tr("&Hand-drawn"), DrawingStyle::HandDrawn}}) {
+        auto *action = styleMenu->addAction(label);
+        action->setCheckable(true);
+        action->setData(int(style));
+        m_drawingStyleActions->addAction(action);
+        connect(action, &QAction::triggered, this, [style] { applyDrawingStyle(style); });
+    }
+
     m_toolbarsMenu = viewMenu->addMenu(tr("Toolbars"));
 
     auto *helpMenu = menuBar()->addMenu(tr("&Help"));
@@ -794,13 +809,12 @@ void MainWindow::createToolBar()
     m_drawingStyleCombo->setObjectName("drawingStyleCombo");
     m_drawingStyleCombo->setAccessibleName(tr("Drawing style"));
     m_drawingStyleCombo->addItems({tr("Standard"), tr("Hand-drawn")});
-    m_drawingStyleCombo->setToolTip(tr("Drawing style for this schematic"));
+    m_drawingStyleCombo->setToolTip(tr("Drawing style for all schematics"));
     viewToolBar->addWidget(m_drawingStyleCombo);
-    connect(m_drawingStyleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
-        m_editController->commit(tr("Change drawing style"), [this, index] {
-            return m_document.setDrawingStyle(index == 1 ? DrawingStyle::HandDrawn : DrawingStyle::Standard);
-        });
+    connect(m_drawingStyleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [](int index) {
+        applyDrawingStyle(index == 1 ? DrawingStyle::HandDrawn : DrawingStyle::Standard);
     });
+    syncDrawingStyleControls();
 
 }
 
@@ -1040,8 +1054,6 @@ void MainWindow::updateWindowTitle()
 
 void MainWindow::syncGridControls()
 {
-    const QSignalBlocker styleBlocker(m_drawingStyleCombo);
-    m_drawingStyleCombo->setCurrentIndex(m_document.drawingStyle() == DrawingStyle::HandDrawn ? 1 : 0);
     // The spin box rounds to its displayed precision and clamps to its
     // range, so a loaded spacing outside that (still valid in the file) must
     // not travel back through valueChanged() into the document. Block the
@@ -1480,21 +1492,46 @@ void MainWindow::onPreferences()
     };
     const auto previousFonts = textFonts();
     PreferencesDialog dialog(this);
-    dialog.setDrawingOptions(m_document);
     if (dialog.exec() == QDialog::Accepted) {
-        m_editController->commit(tr("Change hand-drawn appearance"), [this, &dialog] {
-            return m_document.setDrawingVariation(dialog.drawingVariation())
-                && m_document.setDrawingStrokes(dialog.drawingStrokes())
-                && m_document.setDrawingLooseness(dialog.drawingLooseness());
-        });
         m_scene->setPropertyBlockGridSpacing(dialog.propertyBlockGridSpacing());
         m_view->setCadStyleMouseWheel(dialog.cadStyleMouseWheel());
         m_scene->setKeepPlacingSymbols(dialog.keepPlacingSymbols());
-        if (previousFonts != textFonts()) {
-            for (auto *widget : QApplication::topLevelWidgets()) {
-                if (auto *window = qobject_cast<MainWindow *>(widget))
-                    window->m_scene->restoreAfterDocumentChange(window->m_scene->selection());
-            }
+        const bool fontsChanged = previousFonts != textFonts();
+        for (auto *window : openWindows()) {
+            const bool styleChanged = window->m_scene->drawingOptions() != DrawingOptions::saved();
+            window->m_scene->setDrawingOptions(DrawingOptions::saved());
+            if (fontsChanged && !styleChanged)
+                window->m_scene->restoreAfterDocumentChange(window->m_scene->selection());
         }
+    }
+}
+
+QList<MainWindow *> MainWindow::openWindows()
+{
+    QList<MainWindow *> windows;
+    for (auto *widget : QApplication::topLevelWidgets())
+        if (auto *window = qobject_cast<MainWindow *>(widget)) windows.append(window);
+    return windows;
+}
+
+void MainWindow::applyDrawingStyle(DrawingStyle style)
+{
+    DrawingOptions::saveStyle(style);
+    for (auto *window : openWindows()) {
+        window->m_scene->setDrawingOptions(DrawingOptions::saved());
+        window->syncDrawingStyleControls();
+    }
+}
+
+void MainWindow::syncDrawingStyleControls()
+{
+    const bool handDrawn = m_scene->drawingOptions().handDrawn();
+    if (m_drawingStyleCombo) {
+        const QSignalBlocker blocker(m_drawingStyleCombo);
+        m_drawingStyleCombo->setCurrentIndex(handDrawn ? 1 : 0);
+    }
+    if (m_drawingStyleActions) {
+        for (auto *action : m_drawingStyleActions->actions())
+            action->setChecked(action->data().toInt() == int(handDrawn ? DrawingStyle::HandDrawn : DrawingStyle::Standard));
     }
 }

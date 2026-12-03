@@ -112,6 +112,10 @@ private:
     // onSaveAs()) update them only on success.
     bool writeDocumentTo(const QString &path);
     bool exportSvgTo(const QString &path);
+    static QList<MainWindow *> openWindows();
+    // Save the application-wide drawing style and apply it to every window.
+    static void applyDrawingStyle(DrawingStyle style);
+    void syncDrawingStyleControls();
 
     SchematicScene *m_scene = nullptr;
     SchematicView  *m_view  = nullptr;
@@ -121,6 +125,7 @@ private:
     QLabel *m_positionLabel = nullptr;
     QLabel *m_zoomLabel     = nullptr;
     QComboBox *m_drawingStyleCombo = nullptr;
+    QActionGroup *m_drawingStyleActions = nullptr;
     QDoubleSpinBox *m_gridSpacingSpin  = nullptr;
     QAction        *m_selectAction     = nullptr;
     QAction        *m_drawWireAction   = nullptr;

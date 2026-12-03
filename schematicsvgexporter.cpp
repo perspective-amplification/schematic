@@ -13,6 +13,12 @@
 
 QByteArray SchematicSvgExporter::render(const Document &document, QString *error, QString *warning)
 {
+    return render(document, DrawingOptions::saved(), error, warning);
+}
+
+QByteArray SchematicSvgExporter::render(const Document &document, const DrawingOptions &options,
+                                        QString *error, QString *warning)
+{
     if (error) error->clear();
     if (warning) warning->clear();
     const auto fail = [error](const QString &message) {
@@ -23,6 +29,7 @@ QByteArray SchematicSvgExporter::render(const Document &document, QString *error
         return fail(QStringLiteral("There is nothing to export."));
     Document snapshot = document;
     SchematicScene scene;
+    scene.setDrawingOptions(options);
     scene.bindDocument(&snapshot); // Select mode: no terminal/hover overlays.
     scene.setBackgroundBrush(QBrush(Qt::NoBrush));
     constexpr qreal margin = 10.0;
@@ -74,7 +81,7 @@ QByteArray SchematicSvgExporter::render(const Document &document, QString *error
         + "\" height=\"" + QByteArray::number(size.height()) + "\"");
     if (SchematicFont::embedInSvg()) {
         QString embedError;
-        if (!SvgFontEmbedder::embed(bytes, SchematicFont::family(document.drawingStyle()), &embedError) && warning)
+        if (!SvgFontEmbedder::embed(bytes, SchematicFont::family(scene.drawingOptions().style), &embedError) && warning)
             *warning = QStringLiteral("The font was not embedded: %1").arg(embedError);
     }
     return bytes;

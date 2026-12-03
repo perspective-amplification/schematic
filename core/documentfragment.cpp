@@ -80,7 +80,8 @@ bool Document::pasteFragmentImpl(const QByteArray &bytes, QPointF displacement, 
             && root.value("document").toObject().value("formatVersion").toDouble(-1) != 11
             && root.value("document").toObject().value("formatVersion").toDouble(-1) != 12
             && root.value("document").toObject().value("formatVersion").toDouble(-1) != 13
-            && root.value("document").toObject().value("formatVersion").toDouble(-1) != 14))
+            && root.value("document").toObject().value("formatVersion").toDouble(-1) != 14
+            && root.value("document").toObject().value("formatVersion").toDouble(-1) != 15))
         return fail("Unsupported or malformed schematic clipboard data.");
     auto loaded = fromJson(root.value("document").toObject());
     if (!loaded.document || !loaded.warnings.isEmpty())

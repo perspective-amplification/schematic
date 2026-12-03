@@ -47,11 +47,9 @@ QJsonObject endpointJson(const WireEndpoint &endpoint)
 QJsonObject Document::toJson() const
 {
     QJsonObject root;
-    root.insert(QStringLiteral("formatVersion"), 13);
-    root.insert("drawingStyle", m_drawingStyle == DrawingStyle::HandDrawn ? "hand-drawn" : "standard");
-    root.insert("drawingVariation", m_drawingVariation == DrawingVariation::Consistent ? "consistent" : "individual");
-    root.insert("drawingStrokes", m_drawingStrokes);
-    root.insert("drawingLooseness", m_drawingLooseness);
+    // V15 removes the v11-v13 drawing style fields: drawing style is an
+    // application preference, not document data.
+    root.insert(QStringLiteral("formatVersion"), 15);
     QJsonArray notes;
     for (const auto &note : m_notes)
         notes.append(QJsonObject{{"id", double(note.id)}, {"x", note.position.x()}, {"y", note.position.y()},
@@ -76,7 +74,6 @@ QJsonObject Document::toJson() const
             {QStringLiteral("propertyBlockJustification"), propertyJustificationName(item.propertyBlockJustification())}};
         if (item.valueFontSize() != 0) {
             componentObject.insert("valueFontSize", item.valueFontSize());
-            root["formatVersion"] = 14;
         }
         if (const auto offset = item.propertyBlockOffset())
             componentObject.insert("propertyBlockOffset", QJsonObject{{"x", offset->x()}, {"y", offset->y()}});
@@ -91,7 +88,6 @@ QJsonObject Document::toJson() const
     QJsonArray symbols;
     for (const QString &id : sortedIds) {
         const auto &definition = *symbol(SymbolId(id));
-        if (definition.centeredValue) root["formatVersion"] = 14;
         symbols.append(SymbolLibrary::symbolToJson(definition));
     }
     root.insert(QStringLiteral("symbols"), symbols);
@@ -139,8 +135,8 @@ DocumentLoadResult Document::fromJson(const QJsonObject &root)
     DocumentLoadResult result;
     const QJsonValue versionValue = root.value(QStringLiteral("formatVersion"));
     const int formatVersion = versionValue.isDouble() ? versionValue.toInt(-1) : -1;
-    if (versionValue.toDouble(-1) != formatVersion || formatVersion < 1 || formatVersion > 14) {
-        result.errors.append(QStringLiteral("Unsupported or missing formatVersion (expected 1-14)"));
+    if (versionValue.toDouble(-1) != formatVersion || formatVersion < 1 || formatVersion > 15) {
+        result.errors.append(QStringLiteral("Unsupported or missing formatVersion (expected 1-15)"));
         return result;
     }
     auto error = [&result](const QString &message) { result.errors.append(message); };
@@ -362,15 +358,16 @@ DocumentLoadResult Document::fromJson(const QJsonObject &root)
 
     Document doc;
     doc.m_gridSpacing = spacing;
-    if (formatVersion >= 11) {
+    // Versions 11-14 stored drawing style settings in the document. They are
+    // still validated, then ignored in favour of the application preference.
+    if (formatVersion >= 11 && formatVersion <= 14) {
         const auto style = root.value("drawingStyle").toString();
         if (style != "standard" && style != "hand-drawn") {
             error("drawingStyle must be standard or hand-drawn");
             return result;
         }
-        doc.m_drawingStyle = style == "hand-drawn" ? DrawingStyle::HandDrawn : DrawingStyle::Standard;
     }
-    if (formatVersion >= 12) {
+    if (formatVersion >= 12 && formatVersion <= 14) {
         const auto variation = root.value("drawingVariation").toString();
         const auto strokes = root.value("drawingStrokes");
         if ((variation != "individual" && variation != "consistent") || !strokes.isDouble()
@@ -378,12 +375,11 @@ DocumentLoadResult Document::fromJson(const QJsonObject &root)
             error("Invalid drawingVariation or drawingStrokes (expected individual/consistent and 1/2)");
             return result;
         }
-        doc.m_drawingVariation = variation == "consistent" ? DrawingVariation::Consistent : DrawingVariation::Individual;
-        doc.m_drawingStrokes = strokes.toInt();
     }
-    if (formatVersion >= 13) {
+    if (formatVersion >= 13 && formatVersion <= 14) {
         qreal looseness = 0;
-        if (!number(root.value("drawingLooseness"), &looseness) || !doc.setDrawingLooseness(looseness)) {
+        if (!number(root.value("drawingLooseness"), &looseness) || !std::isfinite(looseness)
+            || looseness < 0 || looseness > 3) {
             error("drawingLooseness must be a number from 0 to 3");
             return result;
         }

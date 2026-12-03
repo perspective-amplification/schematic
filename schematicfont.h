@@ -1,7 +1,7 @@
 #ifndef SCHEMATICFONT_H
 #define SCHEMATICFONT_H
 
-#include "document.h"
+#include "drawingoptions.h"
 
 #include <QFont>
 #include <QSettings>

@@ -73,7 +73,7 @@ void SchematicExportTests::functionBlocksKeepTheirNamesUpright()
         QCOMPARE(doc.component(id)->terminalPosition(0, *symbol), position - QPointF(terminalOffset, 0));
         QCOMPARE(doc.component(id)->terminalPosition(1, *symbol), position + QPointF(terminalOffset, 0));
         QVERIFY(doc.setComponentLabels(id, doc.component(id)->reference(), "Tone control"));
-        QCOMPARE(doc.toJson().value("formatVersion").toInt(), 14);
+        QCOMPARE(doc.toJson().value("formatVersion").toInt(), 15);
         QVERIFY(doc.setValueFontSize(id, 6));
         QVERIFY(doc.rotateComponent(id, Rotation::Deg90));
         QCOMPARE(doc.component(id)->terminalPosition(1, *symbol), position + QPointF(0, terminalOffset));
@@ -463,18 +463,18 @@ void SchematicExportTests::handDrawnExportMatchesSceneAndTopology()
     const auto wire=doc.addWire(makeTerminalEndpoint(a,1),{},makeTerminalEndpoint(b,0)); QVERIFY(wire);
     const auto vertices=doc.wire(*wire)->vertices;
     const auto nets=doc.computeNets();
-    const auto standard=SchematicSvgExporter::render(doc);
-    QVERIFY(doc.setDrawingStyle(DrawingStyle::HandDrawn));
-    const auto bytes=SchematicSvgExporter::render(doc);
+    const auto standard=SchematicSvgExporter::render(doc,DrawingOptions{});
+    DrawingOptions hand; hand.style=DrawingStyle::HandDrawn;
+    const auto bytes=SchematicSvgExporter::render(doc,hand);
     QVERIFY(bytes!=standard);
-    QCOMPARE(bytes,SchematicSvgExporter::render(doc));
+    QCOMPARE(bytes,SchematicSvgExporter::render(doc,hand));
     QCOMPARE(doc.wire(*wire)->vertices,vertices);
     const auto styledNets=doc.computeNets();
     QCOMPARE(styledNets.size(),nets.size());
     for(int i=0; i<nets.size(); ++i) QCOMPARE(styledNets[i].terminals,nets[i].terminals);
     auto loaded=Document::fromJsonBytes(doc.toJsonBytes()); QVERIFY(loaded.document);
-    QCOMPARE(SchematicSvgExporter::render(*loaded.document),bytes);
-    SchematicScene scene; scene.bindDocument(&doc);
+    QCOMPARE(SchematicSvgExporter::render(*loaded.document,hand),bytes);
+    SchematicScene scene; scene.setDrawingOptions(hand); scene.bindDocument(&doc);
     const QRectF padded = scene.itemsBoundingRect().adjusted(-10, -10, 10, 10);
     QSvgRenderer renderer(bytes); QVERIFY(renderer.isValid());
     const QSize size(qCeil(padded.width()), qCeil(padded.height()));
@@ -519,14 +519,14 @@ void SchematicExportTests::drawingOptionsExportAndReview()
         QVERIFY(doc.addWire(makeTerminalEndpoint(a,1),{},makeTerminalEndpoint(b,0)));
         doc.addComponent(SymbolIds::ValveTriodeWithHeaters,{160,0});
         doc.addComponent(SymbolIds::OpAmpGrid10,{240,0});
-        doc.setDrawingStyle(DrawingStyle::HandDrawn);
-        doc.setDrawingVariation(mode%2 ? DrawingVariation::Consistent : DrawingVariation::Individual);
-        doc.setDrawingStrokes(mode/2+1);
-        doc.setDrawingLooseness(mode/2 ? 2.5 : 1.0);
-        const auto data=SchematicSvgExporter::render(doc); QVERIFY(!data.isEmpty());
-        QCOMPARE(data,SchematicSvgExporter::render(doc));
+        DrawingOptions options; options.style=DrawingStyle::HandDrawn;
+        options.variation=mode%2 ? DrawingVariation::Consistent : DrawingVariation::Individual;
+        options.strokes=mode/2+1;
+        options.looseness=mode/2 ? 2.5 : 1.0;
+        const auto data=SchematicSvgExporter::render(doc,options); QVERIFY(!data.isEmpty());
+        QCOMPARE(data,SchematicSvgExporter::render(doc,options));
         auto loaded=Document::fromJsonBytes(doc.toJsonBytes()); QVERIFY(loaded.document);
-        QCOMPARE(data,SchematicSvgExporter::render(*loaded.document));
+        QCOMPARE(data,SchematicSvgExporter::render(*loaded.document,options));
         QSvgRenderer renderer(data); QVERIFY(renderer.isValid());
         const QRectF panel((mode%2)*600,(mode/2)*320,600,320);
         sheet.setPen(Qt::black); sheet.drawText(panel.adjusted(15,5,-5,-5),Qt::AlignTop|Qt::AlignLeft,
@@ -536,7 +536,7 @@ void SchematicExportTests::drawingOptionsExportAndReview()
             QImage image(900,360,QImage::Format_ARGB32_Premultiplied); image.fill(Qt::transparent);
             { QPainter p(&image); renderer.render(&p); }
             QCOMPARE(image.pixelColor(0,0),QColor(Qt::white));
-            SchematicScene scene; scene.bindDocument(&doc);
+            SchematicScene scene; scene.setDrawingOptions(options); scene.bindDocument(&doc);
             const auto bounds=scene.itemsBoundingRect().adjusted(-10,-10,10,10);
             QCOMPARE(renderer.defaultSize(), QSize(qCeil(bounds.width()), qCeil(bounds.height())));
             // The filled op-amp body stays opaque white with two unfilled outlines.
@@ -700,7 +700,7 @@ void SchematicExportTests::svgFontEmbeddingFollowsPreference()
 
     // A hand-drawn drawing embeds the hand-drawn font, not the Standard one.
     settings.setValue("appearance/handDrawnFontFamily", family);
-    QVERIFY(doc.setDrawingStyle(DrawingStyle::HandDrawn));
+    settings.setValue("drawing/style", "hand-drawn");
     const QByteArray hand = SchematicSvgExporter::render(doc, &error, &warning);
     QVERIFY2(warning.isEmpty(), qPrintable(warning));
     QVERIFY(hand.contains("@font-face"));
@@ -735,7 +735,7 @@ void SchematicExportTests::exportUsesDrawingStyleFonts()
         return std::make_pair(families,sizes);
     };
     // Unset hand-drawn settings follow Standard.
-    QVERIFY(doc.setDrawingStyle(DrawingStyle::HandDrawn));
+    settings.setValue("drawing/style","hand-drawn");
     auto [families, sizes]=attributes(SchematicSvgExporter::render(doc));
     QVERIFY(families.contains("Courier New")); QVERIFY(sizes.contains("17")); QVERIFY(sizes.contains("23"));
     settings.setValue("appearance/handDrawnFontFamily","Times New Roman");
@@ -743,7 +743,7 @@ void SchematicExportTests::exportUsesDrawingStyleFonts()
     std::tie(families, sizes)=attributes(SchematicSvgExporter::render(doc));
     QVERIFY(families.contains("Times New Roman")); QVERIFY(!families.contains("Courier New"));
     QVERIFY(sizes.contains("9")); QVERIFY(sizes.contains("14")); QVERIFY(!sizes.contains("17")); QVERIFY(!sizes.contains("23"));
-    QVERIFY(doc.setDrawingStyle(DrawingStyle::Standard));
+    settings.setValue("drawing/style","standard");
     std::tie(families, sizes)=attributes(SchematicSvgExporter::render(doc));
     QVERIFY(families.contains("Courier New")); QVERIFY(!families.contains("Times New Roman"));
     QVERIFY(sizes.contains("17")); QVERIFY(!sizes.contains("9")); QVERIFY(!sizes.contains("14"));

@@ -102,7 +102,7 @@ void TstDocumentJson::rejectsInvalidAndRepairsStaleEndpoints()
     QVERIFY(!repaired.warnings.isEmpty());
     QCOMPARE(repaired.document->wires().first().vertices.first(), QPointF(20, 0));
 
-    root.insert(QStringLiteral("formatVersion"), 15);
+    root.insert(QStringLiteral("formatVersion"), 16);
     QVERIFY(!Document::fromJson(root).document);
 }
 
@@ -339,7 +339,7 @@ void TstDocumentJson::blackFillsEmbedAndLegacyStaysWhite()
     QVERIFY(document.useSymbol(symbol, &errors));
     QVERIFY(document.addComponent(symbol.id, {0,0}) != kInvalidComponentId);
     const auto root = document.toJson();
-    QCOMPARE(root["formatVersion"].toInt(), 13);
+    QCOMPARE(root["formatVersion"].toInt(), 15);
     const auto loaded = Document::fromJson(root);
     QVERIFY(loaded.document);
     QCOMPARE(loaded.document->symbol(symbol.id)->primitives[0].fillColor, PrimitiveFillColor::Black);
@@ -354,7 +354,7 @@ void TstDocumentJson::blackFillsEmbedAndLegacyStaysWhite()
     const auto old = Document::fromJson(legacy);
     QVERIFY(old.document);
     QCOMPARE(old.document->symbol(symbol.id)->primitives[0].fillColor, PrimitiveFillColor::White);
-    QCOMPARE(old.document->toJson()["formatVersion"].toInt(), 13);
+    QCOMPARE(old.document->toJson()["formatVersion"].toInt(), 15);
     QVERIFY(sameTerminalSignature(*old.document->symbol(symbol.id), symbol));
     Document presentation;
     presentation.addComponent(SymbolIds::Resistor, {});
@@ -376,7 +376,7 @@ void TstDocumentJson::writesV5AndRoundTripsMirroring()
     QVERIFY(d.setComponentMirrored(a, true));
     QVERIFY(d.addWire(makeTerminalEndpoint(a, 1), {}, makeTerminalEndpoint(b, 0)));
     const QJsonObject root = d.toJson();
-    QCOMPARE(root.value(QStringLiteral("formatVersion")).toInt(), 13);
+    QCOMPARE(root.value(QStringLiteral("formatVersion")).toInt(), 15);
     for (const QJsonValue &v : root.value(QStringLiteral("components")).toArray())
         QVERIFY(v.toObject().value(QStringLiteral("mirrored")).isBool());
     const DocumentLoadResult loaded = Document::fromJsonBytes(d.toJsonBytes());
@@ -394,7 +394,7 @@ void TstDocumentJson::loadsV1AsUnmirroredAndUpgradesOnSave()
     QVERIFY2(loaded.errors.isEmpty(), qPrintable(loaded.errors.join(QLatin1Char('\n'))));
     QVERIFY(loaded.document);
     QVERIFY(!loaded.document->component(a)->mirrored());
-    QCOMPARE(loaded.document->toJson().value(QStringLiteral("formatVersion")).toInt(), 13);
+    QCOMPARE(loaded.document->toJson().value(QStringLiteral("formatVersion")).toInt(), 15);
 }
 
 void TstDocumentJson::rejectsInvalidVersionAndMirroredCombinations()
@@ -408,7 +408,7 @@ void TstDocumentJson::rejectsInvalidVersionAndMirroredCombinations()
     QVERIFY(!Document::fromJson(withComponentField(v2, QStringLiteral("mirrored"), QJsonValue::Undefined)).document); // v2 requires it
     QVERIFY(!Document::fromJson(withComponentField(v2, QStringLiteral("mirrored"), 1)).document); // must be bool
     QVERIFY(!Document::fromJson(withComponentField(v2, QStringLiteral("mirrored"), QStringLiteral("true"))).document);
-    QJsonObject future = v2; future.insert(QStringLiteral("formatVersion"), 15);
+    QJsonObject future = v2; future.insert(QStringLiteral("formatVersion"), 16);
     QVERIFY(!Document::fromJson(future).document);
     QJsonObject v0 = v2; v0.insert(QStringLiteral("formatVersion"), 0);
     QVERIFY(!Document::fromJson(v0).document);
@@ -564,65 +564,49 @@ void TstDocumentJson::rejectsMalformedSnapshots()
     QCOMPARE(ordered[1].toObject().value(QStringLiteral("id")).toString(), QStringLiteral("Resistor"));
 }
 
-void TstDocumentJson::drawingStyleRoundTripAndLegacy()
+void TstDocumentJson::legacyDrawingFieldsAreIgnored()
 {
+    // Drawing style is an application preference from format v15. Documents
+    // no longer store it; v11-v14 fields are validated, then discarded.
     Document doc;
-    QCOMPARE(doc.drawingStyle(), DrawingStyle::Standard);
-    QVERIFY(doc.setDrawingStyle(DrawingStyle::HandDrawn));
-    auto root = doc.toJson();
-    auto loaded = Document::fromJson(root);
-    QVERIFY(loaded.document);
-    QCOMPARE(loaded.document->drawingStyle(), DrawingStyle::HandDrawn);
-    QCOMPARE(loaded.document->toJsonBytes(), doc.toJsonBytes());
+    doc.addComponent(SymbolIds::Capacitor, {});
+    const auto saved = doc.toJson();
+    QCOMPARE(saved["formatVersion"].toInt(), 15);
+    for (const auto *key : {"drawingStyle", "drawingVariation", "drawingStrokes", "drawingLooseness"})
+        QVERIFY2(!saved.contains(key), key);
+    auto legacy = saved;
+    legacy["drawingStyle"] = "hand-drawn"; legacy["drawingVariation"] = "consistent";
+    legacy["drawingStrokes"] = 2; legacy["drawingLooseness"] = 2.75;
+    for (int version : {13, 14}) {
+        legacy["formatVersion"] = version;
+        const auto loaded = Document::fromJson(legacy);
+        QVERIFY(loaded.document); QVERIFY(loaded.warnings.isEmpty());
+        QCOMPARE(loaded.document->toJson(), saved);
+    }
+    legacy["formatVersion"] = 13;
     for (const auto &value : {QJsonValue(), QJsonValue(1), QJsonValue("unknown")}) {
-        auto invalid = root; invalid["drawingStyle"] = value;
-        auto rejected = Document::fromJson(invalid);
+        auto invalid = legacy; invalid["drawingStyle"] = value;
+        const auto rejected = Document::fromJson(invalid);
         QVERIFY(!rejected.document); QVERIFY(rejected.errors.join(' ').contains("drawingStyle"));
     }
-    root["formatVersion"] = 10; root.remove("drawingStyle");
-    loaded = Document::fromJson(root); QVERIFY(loaded.document);
-    QCOMPARE(loaded.document->drawingStyle(), DrawingStyle::Standard);
-}
-
-void TstDocumentJson::drawingOptionsRoundTripAndLegacy()
-{
-    Document doc;
-    QCOMPARE(doc.drawingVariation(), DrawingVariation::Individual); QCOMPARE(doc.drawingStrokes(),1);
-    QVERIFY(doc.setDrawingVariation(DrawingVariation::Consistent)); QVERIFY(doc.setDrawingStrokes(2));
-    QVERIFY(doc.setDrawingStyle(DrawingStyle::HandDrawn));
-    const auto saved=doc.toJson(); auto loaded=Document::fromJson(saved); QVERIFY(loaded.document);
-    QCOMPARE(loaded.document->toJsonBytes(),doc.toJsonBytes());
-    QVERIFY(!doc.setDrawingStrokes(0)); QVERIFY(!doc.setDrawingStrokes(3));
-    QVERIFY(!doc.setDrawingVariation(static_cast<DrawingVariation>(99)));
-    QCOMPARE(doc.toJson(),saved);
-    for(const auto &value : {QJsonValue(),QJsonValue("2"),QJsonValue(1.5),QJsonValue(0),QJsonValue(3),QJsonValue(true)}) {
-        auto invalid=saved; invalid["drawingStrokes"]=value; QVERIFY(!Document::fromJson(invalid).document);
+    for (const auto &value : {QJsonValue(), QJsonValue("2"), QJsonValue(1.5), QJsonValue(0), QJsonValue(3), QJsonValue(true)}) {
+        auto invalid = legacy; invalid["drawingStrokes"] = value; QVERIFY(!Document::fromJson(invalid).document);
     }
-    for(const auto &value : {QJsonValue(),QJsonValue(1),QJsonValue("random")}) {
-        auto invalid=saved; invalid["drawingVariation"]=value; QVERIFY(!Document::fromJson(invalid).document);
+    for (const auto &value : {QJsonValue(), QJsonValue(1), QJsonValue("random")}) {
+        auto invalid = legacy; invalid["drawingVariation"] = value; QVERIFY(!Document::fromJson(invalid).document);
     }
-    auto legacy=saved; legacy["formatVersion"]=11; legacy.remove("drawingVariation"); legacy.remove("drawingStrokes");
-    loaded=Document::fromJson(legacy); QVERIFY(loaded.document);
-    QCOMPARE(loaded.document->drawingStyle(),DrawingStyle::HandDrawn);
-    QCOMPARE(loaded.document->drawingVariation(),DrawingVariation::Individual); QCOMPARE(loaded.document->drawingStrokes(),1);
-    const auto a=doc.addComponent(SymbolIds::Capacitor,{});
-    Document destination; destination.setDrawingStrokes(2); destination.setDrawingVariation(DrawingVariation::Consistent);
-    QVERIFY(destination.pasteFragment(doc.copyFragment({a},{}),{}));
-    QCOMPARE(destination.drawingStrokes(),2); QCOMPARE(destination.drawingVariation(),DrawingVariation::Consistent);
-}
-
-void TstDocumentJson::drawingLoosenessRoundTrip()
-{
-    Document doc; QCOMPARE(doc.drawingLooseness(),1.0);
-    QVERIFY(doc.setDrawingLooseness(2.75)); const auto saved=doc.toJson();
-    auto loaded=Document::fromJson(saved); QVERIFY(loaded.document);
-    QCOMPARE(loaded.document->toJsonBytes(),doc.toJsonBytes());
-    for(const auto &value : {QJsonValue(),QJsonValue("1"),QJsonValue(-0.1),QJsonValue(3.1),QJsonValue(true)}) {
-        auto bad=saved; bad["drawingLooseness"]=value; QVERIFY(!Document::fromJson(bad).document);
+    for (const auto &value : {QJsonValue(), QJsonValue("1"), QJsonValue(-0.1), QJsonValue(3.1), QJsonValue(true)}) {
+        auto invalid = legacy; invalid["drawingLooseness"] = value; QVERIFY(!Document::fromJson(invalid).document);
     }
-    QVERIFY(!doc.setDrawingLooseness(qInf())); QVERIFY(!doc.setDrawingLooseness(qQNaN()));
-    QCOMPARE(doc.toJson(),saved);
-    auto legacy=saved; legacy["formatVersion"]=12; legacy.remove("drawingLooseness");
-    loaded=Document::fromJson(legacy); QVERIFY(loaded.document); QCOMPARE(loaded.document->drawingLooseness(),1.0);
-    QVERIFY(doc.setDrawingLooseness(0)); QVERIFY(doc.setDrawingLooseness(3));
+    // Each older version requires only the fields it introduced.
+    auto v12 = legacy; v12["formatVersion"] = 12; v12.remove("drawingLooseness");
+    QVERIFY(Document::fromJson(v12).document);
+    auto v11 = v12; v11["formatVersion"] = 11; v11.remove("drawingVariation"); v11.remove("drawingStrokes");
+    QVERIFY(Document::fromJson(v11).document);
+    auto v10 = v11; v10["formatVersion"] = 10; v10.remove("drawingStyle");
+    QVERIFY(Document::fromJson(v10).document);
+    // V15 does not read the fields, even if present.
+    auto stray = legacy; stray["formatVersion"] = 15; stray["drawingStyle"] = "unknown";
+    const auto loaded = Document::fromJson(stray);
+    QVERIFY(loaded.document); QCOMPARE(loaded.document->toJson(), saved);
 }
