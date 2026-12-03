@@ -6,6 +6,7 @@
 #include <QVBoxLayout>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QSettings>
 #include <QCheckBox>
 #include <QLabel>
@@ -43,7 +44,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
 {
     setObjectName("preferencesDialog");
     setWindowTitle(tr("Preferences"));
-    resize(520, 480);
+    resize(620, 520);
 
     auto *layout = new QVBoxLayout(this);
     auto *tabs = new QTabWidget(this);
@@ -76,34 +77,51 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
     m_propertyGrid->setValue(savedPropertyBlockGridSpacing());
     form->addRow(tr("Property block grid spacing:"), m_propertyGrid);
     auto *fonts = new QGroupBox(tr("Schematic text - all drawings"), appearance);
-    auto *fontForm = new QFormLayout(fonts);
-    m_fontFamily = new QFontComboBox(fonts);
-    m_fontFamily->setObjectName("schematicFontFamily");
-    m_fontFamily->setCurrentFont(QFont(SchematicFont::family()));
-    fontForm->addRow(tr("Font:"), m_fontFamily);
-    m_labelFontSize = new QSpinBox(fonts);
-    m_labelFontSize->setObjectName("labelFontSize");
-    m_labelFontSize->setRange(4,72); m_labelFontSize->setSuffix(tr(" units"));
-    m_labelFontSize->setValue(SchematicFont::labels().pixelSize());
-    fontForm->addRow(tr("Label size:"), m_labelFontSize);
-    m_noteFontSize = new QSpinBox(fonts);
-    m_noteFontSize->setObjectName("noteFontSize");
-    m_noteFontSize->setRange(4,72); m_noteFontSize->setSuffix(tr(" units"));
-    m_noteFontSize->setValue(SchematicFont::notes().pixelSize());
-    fontForm->addRow(tr("Note size:"), m_noteFontSize);
-    auto *preview = new QLabel(tr("R1  100k    C1  47n    Schematic note"), fonts);
-    preview->setObjectName("schematicFontPreview");
-    const auto updatePreview = [this, preview] {
-        QFont font = m_fontFamily->currentFont(); font.setPixelSize(18); preview->setFont(font);
+    auto *fontGrid = new QGridLayout(fonts);
+    fontGrid->addWidget(new QLabel(tr("Standard"), fonts), 0, 1);
+    fontGrid->addWidget(new QLabel(tr("Hand-drawn"), fonts), 0, 2);
+    fontGrid->addWidget(new QLabel(tr("Font:"), fonts), 1, 0);
+    fontGrid->addWidget(new QLabel(tr("Label size:"), fonts), 2, 0);
+    fontGrid->addWidget(new QLabel(tr("Note size:"), fonts), 3, 0);
+    const auto addStyleColumn = [this, fonts, fontGrid](int column, DrawingStyle style, const QString &prefix,
+                                                        QFontComboBox *&family, QSpinBox *&labels, QSpinBox *&notes) {
+        family = new QFontComboBox(fonts);
+        family->setObjectName(prefix.isEmpty() ? QStringLiteral("schematicFontFamily") : prefix + "FontFamily");
+        family->setMinimumContentsLength(12);
+        family->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        family->setCurrentFont(QFont(SchematicFont::family(style)));
+        fontGrid->addWidget(family, 1, column);
+        const auto sizeBox = [fonts](const QString &name, int value) {
+            auto *box = new QSpinBox(fonts);
+            box->setObjectName(name); box->setRange(4,72); box->setSuffix(tr(" units")); box->setValue(value);
+            return box;
+        };
+        labels = sizeBox(prefix.isEmpty() ? QStringLiteral("labelFontSize") : prefix + "LabelFontSize",
+                         SchematicFont::labelSize(style));
+        notes = sizeBox(prefix.isEmpty() ? QStringLiteral("noteFontSize") : prefix + "NoteFontSize",
+                        SchematicFont::noteSize(style));
+        fontGrid->addWidget(labels, 2, column); fontGrid->addWidget(notes, 3, column);
+        auto *preview = new QLabel(tr("R1  100k  C1  47n"), fonts);
+        preview->setObjectName(prefix.isEmpty() ? QStringLiteral("schematicFontPreview") : prefix + "FontPreview");
+        const auto updatePreview = [family, preview] {
+            QFont font = family->currentFont(); font.setPixelSize(18); preview->setFont(font);
+        };
+        connect(family, &QFontComboBox::currentFontChanged, this, [updatePreview](const QFont &) { updatePreview(); });
+        updatePreview(); fontGrid->addWidget(preview, 4, column);
     };
-    connect(m_fontFamily, &QFontComboBox::currentFontChanged, this, [updatePreview](const QFont &) { updatePreview(); });
-    updatePreview(); fontForm->addRow(preview);
-    m_embedSvgFont = new QCheckBox(tr("Embed this font in SVG exports"), fonts);
+    addStyleColumn(1, DrawingStyle::Standard, QString(), m_fontFamily, m_labelFontSize, m_noteFontSize);
+    addStyleColumn(2, DrawingStyle::HandDrawn, QStringLiteral("handDrawn"),
+                   m_handDrawnFontFamily, m_handDrawnLabelFontSize, m_handDrawnNoteFontSize);
+    m_shownHandDrawnFamily = m_handDrawnFontFamily->currentFont().family();
+    m_shownHandDrawnLabelSize = m_handDrawnLabelFontSize->value();
+    m_shownHandDrawnNoteSize = m_handDrawnNoteFontSize->value();
+    fontGrid->setColumnStretch(1, 1); fontGrid->setColumnStretch(2, 1);
+    m_embedSvgFont = new QCheckBox(tr("Embed the drawing's font in SVG exports"), fonts);
     m_embedSvgFont->setObjectName("embedSvgFont");
     m_embedSvgFont->setChecked(SchematicFont::embedInSvg());
-    m_embedSvgFont->setToolTip(tr("Exported SVG files carry the font so browsers show it without it being installed. "
-                                  "Only enable this for fonts whose licence allows redistribution."));
-    fontForm->addRow(m_embedSvgFont);
+    m_embedSvgFont->setToolTip(tr("Exported SVG files carry the font for the drawing's style, so browsers show it "
+                                  "without it being installed. Only enable this for fonts whose licence allows redistribution."));
+    fontGrid->addWidget(m_embedSvgFont, 5, 0, 1, 3);
     form->addRow(fonts);
     auto *handDrawn = new QGroupBox(tr("Hand-drawn style — current schematic"), appearance);
     m_handDrawnGroup = handDrawn;
@@ -132,6 +150,15 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+        // Unset hand-drawn settings keep following Standard unless edited here.
+        QSettings settings;
+        const auto saveHandDrawn = [&settings](const char *key, const QVariant &value, const QVariant &shown) {
+            if (settings.contains(key) || value != shown) settings.setValue(key, value);
+        };
+        saveHandDrawn("appearance/handDrawnFontFamily", m_handDrawnFontFamily->currentFont().family(),
+                      m_shownHandDrawnFamily);
+        saveHandDrawn("appearance/handDrawnLabelFontSize", m_handDrawnLabelFontSize->value(), m_shownHandDrawnLabelSize);
+        saveHandDrawn("appearance/handDrawnNoteFontSize", m_handDrawnNoteFontSize->value(), m_shownHandDrawnNoteSize);
         QSettings().setValue("appearance/schematicFontFamily", m_fontFamily->currentFont().family());
         QSettings().setValue("appearance/labelFontSize", m_labelFontSize->value());
         QSettings().setValue("appearance/noteFontSize", m_noteFontSize->value());

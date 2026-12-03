@@ -40,6 +40,7 @@ private slots:
     void fontEmbeddingPermissions();
     void sfntAssemblyChecksums();
     void svgFontEmbeddingFollowsPreference();
+    void exportUsesDrawingStyleFonts();
     void drawingOptionsExportAndReview();
     void handDrawnExportMatchesSceneAndTopology();
     void noteAppearanceExport();
@@ -696,4 +697,54 @@ void SchematicExportTests::svgFontEmbeddingFollowsPreference()
     QVERIFY(!fallback.isEmpty()); QVERIFY(error.isEmpty());
     QVERIFY(!fallback.contains("@font-face"));
     QVERIFY2(warning.contains("not installed"), qPrintable(warning));
+
+    // A hand-drawn drawing embeds the hand-drawn font, not the Standard one.
+    settings.setValue("appearance/handDrawnFontFamily", family);
+    QVERIFY(doc.setDrawingStyle(DrawingStyle::HandDrawn));
+    const QByteArray hand = SchematicSvgExporter::render(doc, &error, &warning);
+    QVERIFY2(warning.isEmpty(), qPrintable(warning));
+    QVERIFY(hand.contains("@font-face"));
+}
+
+void SchematicExportTests::exportUsesDrawingStyleFonts()
+{
+    const auto oldOrg=QCoreApplication::organizationName(), oldApp=QCoreApplication::applicationName();
+    const auto oldFormat=QSettings::defaultFormat();
+    QTemporaryDir settingsDirectory; QVERIFY(settingsDirectory.isValid());
+    QCoreApplication::setOrganizationName("SchematicFontTests"); QCoreApplication::setApplicationName("StyleFonts");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,settingsDirectory.path());
+    const auto restoreSettingsContext=qScopeGuard([&] {
+        QSettings::setDefaultFormat(oldFormat);
+        QCoreApplication::setOrganizationName(oldOrg); QCoreApplication::setApplicationName(oldApp);
+    });
+    QSettings settings; settings.clear();
+    const auto cleanup=qScopeGuard([&] { settings.clear(); });
+    settings.setValue("appearance/schematicFontFamily","Courier New");
+    settings.setValue("appearance/labelFontSize",17); settings.setValue("appearance/noteFontSize",23);
+    Document doc; doc.addComponent(SymbolIds::Resistor,{});
+    doc.addNote({0,40},"A note",100);
+    const auto attributes=[](const QByteArray &bytes) {
+        QSet<QString> families, sizes; QXmlStreamReader xml(bytes);
+        while(!xml.atEnd()) {
+            xml.readNext(); if(!xml.isStartElement())continue;
+            const auto a=xml.attributes();
+            if(a.hasAttribute("font-family")) families.insert(a.value("font-family").toString());
+            if(a.hasAttribute("font-size")) sizes.insert(a.value("font-size").toString());
+        }
+        return std::make_pair(families,sizes);
+    };
+    // Unset hand-drawn settings follow Standard.
+    QVERIFY(doc.setDrawingStyle(DrawingStyle::HandDrawn));
+    auto [families, sizes]=attributes(SchematicSvgExporter::render(doc));
+    QVERIFY(families.contains("Courier New")); QVERIFY(sizes.contains("17")); QVERIFY(sizes.contains("23"));
+    settings.setValue("appearance/handDrawnFontFamily","Times New Roman");
+    settings.setValue("appearance/handDrawnLabelFontSize",9); settings.setValue("appearance/handDrawnNoteFontSize",14);
+    std::tie(families, sizes)=attributes(SchematicSvgExporter::render(doc));
+    QVERIFY(families.contains("Times New Roman")); QVERIFY(!families.contains("Courier New"));
+    QVERIFY(sizes.contains("9")); QVERIFY(sizes.contains("14")); QVERIFY(!sizes.contains("17")); QVERIFY(!sizes.contains("23"));
+    QVERIFY(doc.setDrawingStyle(DrawingStyle::Standard));
+    std::tie(families, sizes)=attributes(SchematicSvgExporter::render(doc));
+    QVERIFY(families.contains("Courier New")); QVERIFY(!families.contains("Times New Roman"));
+    QVERIFY(sizes.contains("17")); QVERIFY(!sizes.contains("9")); QVERIFY(!sizes.contains("14"));
 }

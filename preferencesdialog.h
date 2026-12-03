@@ -28,6 +28,12 @@ private:
     QFontComboBox *m_fontFamily;
     QSpinBox *m_labelFontSize;
     QSpinBox *m_noteFontSize;
+    QFontComboBox *m_handDrawnFontFamily;
+    QSpinBox *m_handDrawnLabelFontSize;
+    QSpinBox *m_handDrawnNoteFontSize;
+    QString m_shownHandDrawnFamily;
+    int m_shownHandDrawnLabelSize = 0;
+    int m_shownHandDrawnNoteSize = 0;
     QCheckBox *m_embedSvgFont;
     QComboBox *m_drawingVariation;
     QComboBox *m_drawingStrokes;

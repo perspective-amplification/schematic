@@ -266,7 +266,8 @@ void SchematicScene::renderDocument(const Document &document, const Selection &r
     clear();
     m_segmentHighlight = nullptr;
     m_wirePreviewItem = nullptr; // clear() already deleted the item itself.
-    for (const auto &note : document.notes()) addItem(new NoteItem(note));
+    const QFont noteFont = SchematicFont::notes(document.drawingStyle());
+    for (const auto &note : document.notes()) addItem(new NoteItem(note, noteFont));
     for (const WireRoute &route : document.wires())
         addWireItems(route);
     for (const QPointF &point : document.junctionPoints())
@@ -337,7 +338,7 @@ void SchematicScene::addComponentItems(const Component &component, const Documen
     // retain property/owner IDs for selection and inspector navigation.
     const QRectF bounds = artwork->sceneBoundingRect();
 
-    const QFont font = SchematicFont::labels();
+    const QFont font = SchematicFont::labels(document.drawingStyle());
 
     auto *block = new PropertyBlockItem(component.id());
     block->setZValue(kLabelZ); addItem(block);

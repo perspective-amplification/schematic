@@ -74,7 +74,7 @@ QByteArray SchematicSvgExporter::render(const Document &document, QString *error
         + "\" height=\"" + QByteArray::number(size.height()) + "\"");
     if (SchematicFont::embedInSvg()) {
         QString embedError;
-        if (!SvgFontEmbedder::embed(bytes, SchematicFont::family(), &embedError) && warning)
+        if (!SvgFontEmbedder::embed(bytes, SchematicFont::family(document.drawingStyle()), &embedError) && warning)
             *warning = QStringLiteral("The font was not embedded: %1").arg(embedError);
     }
     return bytes;

@@ -1638,11 +1638,13 @@ void DocumentOpenTests::globalFontPreferences()
         QCoreApplication::setOrganizationName(oldOrg); QCoreApplication::setApplicationName(oldApp);
     });
     QSettings settings;
-    const QStringList keys={"appearance/schematicFontFamily","appearance/labelFontSize","appearance/noteFontSize"};
+    const QStringList keys={"appearance/schematicFontFamily","appearance/labelFontSize","appearance/noteFontSize",
+        "appearance/handDrawnFontFamily","appearance/handDrawnLabelFontSize","appearance/handDrawnNoteFontSize"};
     QVariantList saved; for(const auto &key:keys) { saved.append(settings.value(key)); settings.remove(key); }
     const auto cleanup=qScopeGuard([&] {
         for(int i=0;i<keys.size();++i) { if(saved[i].isValid()) settings.setValue(keys[i],saved[i]); else settings.remove(keys[i]); }
     });
+    constexpr auto Hand=DrawingStyle::HandDrawn;
     MainWindow window, other;
     const auto id=window.m_document.addComponent(SymbolIds::Resistor,{});
     window.m_document.addNote({0,40},"A wrapped schematic note",100);
@@ -1650,7 +1652,8 @@ void DocumentOpenTests::globalFontPreferences()
     other.m_document.addComponent(SymbolIds::Capacitor,{}); other.m_scene->restoreAfterDocumentChange({});
     const auto before=window.m_document.toJsonBytes();
     const int history=window.m_editController->undoStack()->index();
-    QString chosen;
+    QString chosen, chosenHand;
+    bool editHandDrawn=false;
     const auto change=[&](bool accept) {
         bool found=false;
         QTimer::singleShot(0,&window,[&] {
@@ -1659,11 +1662,18 @@ void DocumentOpenTests::globalFontPreferences()
             auto *family=dialog->findChild<QFontComboBox *>("schematicFontFamily");
             auto *labels=dialog->findChild<QSpinBox *>("labelFontSize");
             auto *notes=dialog->findChild<QSpinBox *>("noteFontSize");
-            found=family && labels && notes;
-            if(found) {
+            auto *handFamily=dialog->findChild<QFontComboBox *>("handDrawnFontFamily");
+            auto *handLabels=dialog->findChild<QSpinBox *>("handDrawnLabelFontSize");
+            auto *handNotes=dialog->findChild<QSpinBox *>("handDrawnNoteFontSize");
+            found=family && labels && notes && handFamily && handLabels && handNotes
+                && dialog->findChild<QLabel *>("handDrawnFontPreview");
+            if(found && editHandDrawn) {
+                handFamily->setCurrentFont(QFont("Times New Roman")); chosenHand=handFamily->currentFont().family();
+                handLabels->setValue(9); handNotes->setValue(13);
+                found=dialog->grab().save(QCoreApplication::applicationDirPath()+"/font-preferences.png");
+            } else if(found) {
                 family->setCurrentFont(QFont("Courier New")); chosen=family->currentFont().family();
                 labels->setValue(12); notes->setValue(15);
-                found=dialog->grab().save(QCoreApplication::applicationDirPath()+"/font-preferences.png");
             }
             dialog->findChild<QDialogButtonBox *>()->button(accept?QDialogButtonBox::Ok:QDialogButtonBox::Cancel)->click();
         });
@@ -1672,6 +1682,14 @@ void DocumentOpenTests::globalFontPreferences()
     change(false); QCOMPARE(SchematicFont::labels().pixelSize(),8); QCOMPARE(SchematicFont::notes().pixelSize(),10);
     change(true); QCOMPARE(SchematicFont::labels().family(),chosen);
     QCOMPARE(SchematicFont::labels().pixelSize(),12); QCOMPARE(SchematicFont::notes().pixelSize(),15);
+    // Untouched hand-drawn settings stay unset and follow Standard.
+    for(const auto &key:keys.mid(3)) QVERIFY2(!settings.contains(key),qPrintable(key));
+    QCOMPARE(SchematicFont::labels(Hand),SchematicFont::labels()); QCOMPARE(SchematicFont::notes(Hand),SchematicFont::notes());
+    editHandDrawn=true; change(true);
+    QVERIFY(chosenHand!=chosen);
+    QCOMPARE(SchematicFont::labels().family(),chosen); QCOMPARE(SchematicFont::labels().pixelSize(),12);
+    QCOMPARE(SchematicFont::labels(Hand).family(),chosenHand);
+    QCOMPARE(SchematicFont::labels(Hand).pixelSize(),9); QCOMPARE(SchematicFont::notes(Hand).pixelSize(),13);
     for(auto *current : {&window,&other}) {
         bool label=false;
         for(auto *item:current->m_scene->items()) {
@@ -1685,11 +1703,26 @@ void DocumentOpenTests::globalFontPreferences()
     QCOMPARE(window.m_document.toJsonBytes(),before);
     QCOMPARE(window.m_editController->undoStack()->index(),history);
     QCOMPARE(window.m_scene->selection().components,QVector<ComponentId>{id});
+    // Switching the drawing to Hand-drawn switches its text to the hand-drawn fonts.
+    window.m_drawingStyleCombo->setCurrentIndex(1);
+    QCOMPARE(window.m_document.drawingStyle(),Hand);
+    bool handLabel=false, handNote=false;
+    for(auto *item:window.m_scene->items()) {
+        if(auto *text=qgraphicsitem_cast<ComponentLabelItem *>(item)) { QCOMPARE(text->font(),SchematicFont::labels(Hand)); handLabel=true; }
+        if(auto *note=qgraphicsitem_cast<NoteItem *>(item)) { QCOMPARE(note->font(),SchematicFont::notes(Hand)); handNote=true; }
+    }
+    QVERIFY(handLabel); QVERIFY(handNote);
+    window.m_editController->undoStack()->undo();
+    QCOMPARE(window.m_document.drawingStyle(),DrawingStyle::Standard);
     PreferencesDialog reopened;
     QCOMPARE(reopened.findChild<QSpinBox *>("labelFontSize")->value(),12);
     QCOMPARE(reopened.findChild<QSpinBox *>("noteFontSize")->value(),15);
+    QCOMPARE(reopened.findChild<QSpinBox *>("handDrawnLabelFontSize")->value(),9);
+    QCOMPARE(reopened.findChild<QSpinBox *>("handDrawnNoteFontSize")->value(),13);
+    QCOMPARE(reopened.findChild<QFontComboBox *>("handDrawnFontFamily")->currentFont().family(),chosenHand);
     for(const auto &value : {QVariant("bad"),QVariant(0),QVariant(73)}) {
         settings.setValue("appearance/labelFontSize",value); QCOMPARE(SchematicFont::labels().pixelSize(),8);
+        settings.setValue("appearance/handDrawnLabelFontSize",value); QCOMPARE(SchematicFont::labels(Hand).pixelSize(),8);
     }
     window.m_editController->resetHistory(); other.m_editController->resetHistory();
 }

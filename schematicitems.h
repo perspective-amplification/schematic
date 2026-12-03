@@ -174,8 +174,8 @@ class NoteItem : public QGraphicsTextItem
 public:
     enum { Type = UserType + 5 };
     int type() const override { return Type; }
-    explicit NoteItem(const TextNote &note) : m_id(note.id) {
-        setFont(SchematicFont::notes());
+    explicit NoteItem(const TextNote &note, const QFont &font = SchematicFont::notes()) : m_id(note.id) {
+        setFont(font);
         // Keep text clear of the box edge, including when right-aligned.
         document()->setDocumentMargin(4);
         auto option = document()->defaultTextOption();

@@ -1474,7 +1474,11 @@ void MainWindow::clipboardEdit(const QString &operation)
 
 void MainWindow::onPreferences()
 {
-    const QFont previousLabels = SchematicFont::labels(), previousNotes = SchematicFont::notes();
+    const auto textFonts = [] {
+        return QList<QFont>{SchematicFont::labels(DrawingStyle::Standard), SchematicFont::notes(DrawingStyle::Standard),
+                            SchematicFont::labels(DrawingStyle::HandDrawn), SchematicFont::notes(DrawingStyle::HandDrawn)};
+    };
+    const auto previousFonts = textFonts();
     PreferencesDialog dialog(this);
     dialog.setDrawingOptions(m_document);
     if (dialog.exec() == QDialog::Accepted) {
@@ -1486,7 +1490,7 @@ void MainWindow::onPreferences()
         m_scene->setPropertyBlockGridSpacing(dialog.propertyBlockGridSpacing());
         m_view->setCadStyleMouseWheel(dialog.cadStyleMouseWheel());
         m_scene->setKeepPlacingSymbols(dialog.keepPlacingSymbols());
-        if (previousLabels != SchematicFont::labels() || previousNotes != SchematicFont::notes()) {
+        if (previousFonts != textFonts()) {
             for (auto *widget : QApplication::topLevelWidgets()) {
                 if (auto *window = qobject_cast<MainWindow *>(widget))
                     window->m_scene->restoreAfterDocumentChange(window->m_scene->selection());
