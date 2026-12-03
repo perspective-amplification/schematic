@@ -57,7 +57,12 @@ No PCB features, simulation, automatic routing, or general-purpose artwork edito
 ## Library symbols
 
 - Follow [docs/design/symbol-style-guide.md](docs/design/symbol-style-guide.md) and copy the nearest existing symbol or `symbol-templates/grid10` reference rather than starting from a blank file.
-- A new symbol needs its JSON file in `core/symbols/`, a manifest entry in the matching category, the CMake resource entry and a test.
+- A new symbol needs:
+  1. its JSON file in `core/symbols/`;
+  2. a manifest entry in the matching category;
+  3. the CMake resource entry;
+  4. a test;
+  5. the authoring catalogue regenerated with `python scripts/schematic_symbols.py catalogue --write`. Do this for any change to a symbol's ID, name, reference prefix, terminals, artwork extent or layout alternatives; `check_symbols.py` reports a stale `docs/symbol-catalogue.md`.
 - Run `python scripts/check_symbols.py` before reporting the work, and `--baseline origin/main` when editing a released symbol (terminals are frozen under a released ID). Use `--sheet` to render a contact sheet and compare the new symbol with its neighbours at the same scale. A clean run proves the mechanical rules only; look at the result.
 - When the maintainer corrects a symbol, propose the matching rule for the style guide.
 - Symbol artwork is CC0 ([LICENSE-ARTWORK](LICENSE-ARTWORK)). Draw new symbols from scratch to the style guide; do not trace or copy artwork from datasheets, other CAD libraries or other schematic tools.

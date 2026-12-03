@@ -24,6 +24,8 @@ Errors
   * every symbol file is listed in manifest.json, and the manifest lists no
     missing file; the symbol's category matches its manifest placement
   * every terminal is the exposed end of a visible Line/Polyline/Path lead
+  * docs/symbol-catalogue.md matches the symbols (regenerate it with
+    python scripts/schematic_symbols.py catalogue --write)
   * with --baseline REF: a symbol that existed at REF keeps the same terminal
     count, order, names and positions (released-interface contract)
 Warnings
@@ -230,6 +232,21 @@ def write_sheet(symbols, out: Path):
     out.write_text("\n".join(parts), encoding="utf-8")
 
 
+def check_catalogue(sym_dir: Path, errors: list):
+    """The authoring catalogue must describe the current symbols."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import schematic_symbols
+    expected = schematic_symbols.catalogue(schematic_symbols.load_symbols(sym_dir), sym_dir)
+    path = schematic_symbols.CATALOGUE
+    try:
+        current = path.read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))
+    except OSError:
+        current = None
+    if current != expected:
+        errors.append("docs/symbol-catalogue.md is missing or out of date; run "
+                      "python scripts/schematic_symbols.py catalogue --write")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -271,6 +288,9 @@ def main() -> int:
         for name in placement:
             if not (sym_dir / name).exists():
                 errors.append(f"manifest.json lists missing file {name}")
+
+    if not args.files:
+        check_catalogue(sym_dir, errors)
 
     if args.baseline:
         root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"],
