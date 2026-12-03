@@ -22,6 +22,12 @@ inline QFont labels()
 {
     QFont font(family()); font.setPixelSize(size("appearance/labelFontSize", 8)); return font;
 }
+// Off by default: an installed font's licence may forbid redistribution even
+// when its embedding flag allows it, so the user opts in.
+inline bool embedInSvg()
+{
+    return QSettings().value("export/embedSvgFont", false).toBool();
+}
 inline QFont notes()
 {
     QFont font(family()); font.setPixelSize(size("appearance/noteFontSize", 10)); return font;

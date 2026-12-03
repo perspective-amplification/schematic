@@ -1,6 +1,8 @@
 #include "schematicsvgexporter.h"
 #include "schematicscene.h"
 #include "schematicitems.h"
+#include "schematicfont.h"
+#include "svgfontembedder.h"
 
 #include <QBuffer>
 #include <QPainter>
@@ -9,9 +11,10 @@
 #include <cmath>
 #include <limits>
 
-QByteArray SchematicSvgExporter::render(const Document &document, QString *error)
+QByteArray SchematicSvgExporter::render(const Document &document, QString *error, QString *warning)
 {
     if (error) error->clear();
+    if (warning) warning->clear();
     const auto fail = [error](const QString &message) {
         if (error) *error = message;
         return QByteArray{};
@@ -69,12 +72,18 @@ QByteArray SchematicSvgExporter::render(const Document &document, QString *error
     if (root < 0) return fail(QStringLiteral("Could not write SVG dimensions."));
     bytes.insert(root + 4, " width=\"" + QByteArray::number(size.width())
         + "\" height=\"" + QByteArray::number(size.height()) + "\"");
+    if (SchematicFont::embedInSvg()) {
+        QString embedError;
+        if (!SvgFontEmbedder::embed(bytes, SchematicFont::family(), &embedError) && warning)
+            *warning = QStringLiteral("The font was not embedded: %1").arg(embedError);
+    }
     return bytes;
 }
 
-bool SchematicSvgExporter::write(const Document &document, const QString &path, QString *error)
+bool SchematicSvgExporter::write(const Document &document, const QString &path, QString *error,
+                                 QString *warning)
 {
-    const QByteArray bytes = render(document, error);
+    const QByteArray bytes = render(document, error, warning);
     if (bytes.isEmpty()) return false;
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {

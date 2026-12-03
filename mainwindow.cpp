@@ -1252,13 +1252,16 @@ bool MainWindow::onSaveAs()
 
 bool MainWindow::exportSvgTo(const QString &path)
 {
-    QString error;
-    if (!SchematicSvgExporter::write(m_document, path, &error)) {
+    QString error, warning;
+    if (!SchematicSvgExporter::write(m_document, path, &error, &warning)) {
         QMessageBox::warning(this, tr("SVG Export"), tr("Could not export \"%1\": %2").arg(path, error));
         return false;
     }
     rememberWorkingDirectory(path);
-    statusBar()->showMessage(tr("Exported SVG to %1").arg(path), 5000);
+    if (warning.isEmpty())
+        statusBar()->showMessage(tr("Exported SVG to %1").arg(path), 5000);
+    else
+        statusBar()->showMessage(tr("Exported SVG to %1. %2").arg(path, warning), 15000);
     return true;
 }
 

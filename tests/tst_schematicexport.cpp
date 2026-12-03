@@ -1,6 +1,9 @@
 #include "../schematicsvgexporter.h"
 #include "../symbolrenderer.h"
 #include "../schematicfont.h"
+#include "../svgfontembedder.h"
+#include <QFontDatabase>
+#include <QtEndian>
 #include <QSettings>
 #include <QScopeGuard>
 #include "../schematicscene.h"
@@ -34,6 +37,9 @@ class SchematicExportTests : public QObject
 private slots:
     void functionBlocksKeepTheirNamesUpright();
     void globalFontsReachSvgAndNoteLayout();
+    void fontEmbeddingPermissions();
+    void sfntAssemblyChecksums();
+    void svgFontEmbeddingFollowsPreference();
     void drawingOptionsExportAndReview();
     void handDrawnExportMatchesSceneAndTopology();
     void noteAppearanceExport();
@@ -584,4 +590,110 @@ void SchematicExportTests::globalFontsReachSvgAndNoteLayout()
     QImage image(renderer.defaultSize()*3,QImage::Format_ARGB32_Premultiplied); image.fill(Qt::white);
     { QPainter p(&image); renderer.render(&p); }
     QVERIFY(image.save(QCoreApplication::applicationDirPath()+"/font-export.png"));
+}
+
+void SchematicExportTests::fontEmbeddingPermissions()
+{
+    QVERIFY(SvgFontEmbedder::embeddingPermitted(0x0000)); // Installable.
+    QVERIFY(SvgFontEmbedder::embeddingPermitted(0x0004)); // Preview & print.
+    QVERIFY(SvgFontEmbedder::embeddingPermitted(0x0008)); // Editable.
+    QVERIFY(SvgFontEmbedder::embeddingPermitted(0x0108)); // No subsetting: the whole font is embedded.
+    QVERIFY(!SvgFontEmbedder::embeddingPermitted(0x0002)); // Restricted.
+    QVERIFY(SvgFontEmbedder::embeddingPermitted(0x0006)); // Older fonts: least restrictive wins.
+    QVERIFY(!SvgFontEmbedder::embeddingPermitted(0x0200)); // Bitmap only.
+    QVERIFY(!SvgFontEmbedder::embeddingPermitted(0x0208));
+}
+
+void SchematicExportTests::sfntAssemblyChecksums()
+{
+    const QByteArray head(54, '\x11'); // checkSumAdjustment must be recomputed.
+    const QMap<QByteArray, QByteArray> tables{{"head", head}, {"cmap", "abc"}, {"OS/2", QByteArray(7, 'x')}};
+    const QByteArray font = SvgFontEmbedder::buildSfnt(tables);
+    const auto *data = font.constData();
+    QCOMPARE(qFromBigEndian<quint32>(data), 0x00010000u);
+    QCOMPARE(qFromBigEndian<quint16>(data + 4), quint16(3));
+    QCOMPARE(qFromBigEndian<quint16>(data + 6), quint16(32)); // searchRange
+    QCOMPARE(qFromBigEndian<quint16>(data + 8), quint16(1)); // entrySelector
+    QCOMPARE(qFromBigEndian<quint16>(data + 10), quint16(16)); // rangeShift
+    QCOMPARE(font.size() % 4, 0);
+    quint32 total = 0;
+    for (qsizetype i = 0; i + 4 <= font.size(); i += 4) total += qFromBigEndian<quint32>(data + i);
+    QCOMPARE(total, 0xB1B0AFBAu);
+    QByteArray previous;
+    for (int i = 0; i < 3; ++i) {
+        const char *record = data + 12 + i * 16;
+        const QByteArray tag(record, 4);
+        QVERIFY(previous < tag); previous = tag;
+        const auto offset = qFromBigEndian<quint32>(record + 8), length = qFromBigEndian<quint32>(record + 12);
+        QCOMPARE(offset % 4, 0u);
+        QCOMPARE(length, quint32(tables.value(tag).size()));
+        if (tag != "head") QCOMPARE(font.mid(offset, length), tables.value(tag));
+    }
+    QVERIFY(SvgFontEmbedder::buildSfnt({{"CFF ", "x"}}).startsWith("OTTO"));
+    const QByteArray style = SvgFontEmbedder::styleElement("A<B'&", "font");
+    QXmlStreamReader xml("<svg>" + style + "</svg>");
+    QString css; while (!xml.atEnd()) { xml.readNext(); if (xml.isCharacters()) css += xml.text(); }
+    QVERIFY(!xml.hasError());
+    QVERIFY2(css.contains(QStringLiteral("font-family:'A<B\\'&'")), qPrintable(css));
+}
+
+void SchematicExportTests::svgFontEmbeddingFollowsPreference()
+{
+    const auto oldOrg=QCoreApplication::organizationName(), oldApp=QCoreApplication::applicationName();
+    const auto oldFormat=QSettings::defaultFormat();
+    QTemporaryDir settingsDirectory; QVERIFY(settingsDirectory.isValid());
+    QCoreApplication::setOrganizationName("SchematicFontTests"); QCoreApplication::setApplicationName("FontEmbedding");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,settingsDirectory.path());
+    const auto restoreSettingsContext=qScopeGuard([&] {
+        QSettings::setDefaultFormat(oldFormat);
+        QCoreApplication::setOrganizationName(oldOrg); QCoreApplication::setApplicationName(oldApp);
+    });
+    QSettings settings; settings.clear();
+    const auto cleanup=qScopeGuard([&] { settings.clear(); });
+
+    // Prefer the maintainer's handwriting font; otherwise any embeddable default.
+    QString family; QByteArray expected;
+    for (const QString &candidate : {QStringLiteral("Patrick Hand"), QFont().family(), QStringLiteral("DejaVu Sans")}) {
+        expected = SvgFontEmbedder::fontData(candidate);
+        if (!expected.isEmpty()) { family = candidate; break; }
+    }
+    if (family.isEmpty()) QSKIP("No installed font permits embedding.");
+    qInfo() << "Embedding test font:" << family << expected.size() << "bytes";
+    settings.setValue("appearance/schematicFontFamily", family);
+
+    Document doc; doc.addComponent(SymbolIds::Resistor,{});
+    QString error, warning;
+    QVERIFY(!SchematicSvgExporter::render(doc, &error, &warning).contains("@font-face"));
+    QVERIFY(warning.isEmpty());
+
+    settings.setValue("export/embedSvgFont", true);
+    const QByteArray bytes = SchematicSvgExporter::render(doc, &error, &warning);
+    QVERIFY2(error.isEmpty(), qPrintable(error)); QVERIFY2(warning.isEmpty(), qPrintable(warning));
+    QSvgRenderer renderer(bytes); QVERIFY(renderer.isValid());
+    QXmlStreamReader xml(bytes); QString css; bool inStyle=false; int depth=0, styleDepth=-1;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement()) { ++depth; if (xml.name()==QStringLiteral("style")) { inStyle=true; styleDepth=depth; } }
+        if (xml.isEndElement()) { if (depth==styleDepth) inStyle=false; --depth; }
+        if (inStyle && xml.isCharacters()) css += xml.text();
+    }
+    QVERIFY(!xml.hasError());
+    QCOMPARE(styleDepth, 3); // svg > defs > style
+    QVERIFY(bytes.indexOf("<style") < bytes.indexOf("<title"));
+    const auto start = css.indexOf("base64,"), end = css.indexOf(')', start);
+    QVERIFY(start > 0 && end > start);
+    const QByteArray decoded = QByteArray::fromBase64(css.mid(start + 7, end - start - 7).toLatin1());
+    QCOMPARE(decoded, expected);
+    const int id = QFontDatabase::addApplicationFontFromData(decoded);
+    QVERIFY(id >= 0);
+    QVERIFY(QFontDatabase::applicationFontFamilies(id).contains(family, Qt::CaseInsensitive));
+    QFontDatabase::removeApplicationFont(id);
+
+    // A missing font still exports, without the font, and says why.
+    settings.setValue("appearance/schematicFontFamily", "No Such Schematic Font 7Q");
+    const QByteArray fallback = SchematicSvgExporter::render(doc, &error, &warning);
+    QVERIFY(!fallback.isEmpty()); QVERIFY(error.isEmpty());
+    QVERIFY(!fallback.contains("@font-face"));
+    QVERIFY2(warning.contains("not installed"), qPrintable(warning));
 }

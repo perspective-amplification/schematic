@@ -98,6 +98,12 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
     };
     connect(m_fontFamily, &QFontComboBox::currentFontChanged, this, [updatePreview](const QFont &) { updatePreview(); });
     updatePreview(); fontForm->addRow(preview);
+    m_embedSvgFont = new QCheckBox(tr("Embed this font in SVG exports"), fonts);
+    m_embedSvgFont->setObjectName("embedSvgFont");
+    m_embedSvgFont->setChecked(SchematicFont::embedInSvg());
+    m_embedSvgFont->setToolTip(tr("Exported SVG files carry the font so browsers show it without it being installed. "
+                                  "Only enable this for fonts whose licence allows redistribution."));
+    fontForm->addRow(m_embedSvgFont);
     form->addRow(fonts);
     auto *handDrawn = new QGroupBox(tr("Hand-drawn style — current schematic"), appearance);
     m_handDrawnGroup = handDrawn;
@@ -129,6 +135,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
         QSettings().setValue("appearance/schematicFontFamily", m_fontFamily->currentFont().family());
         QSettings().setValue("appearance/labelFontSize", m_labelFontSize->value());
         QSettings().setValue("appearance/noteFontSize", m_noteFontSize->value());
+        QSettings().setValue("export/embedSvgFont", m_embedSvgFont->isChecked());
         QSettings().setValue("appearance/propertyBlockGridSpacing", propertyBlockGridSpacing());
         QSettings().setValue("general/cadStyleMouseWheel", cadStyleMouseWheel());
         QSettings().setValue("general/keepPlacingSymbols", keepPlacingSymbols());

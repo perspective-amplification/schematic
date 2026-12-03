@@ -46,6 +46,8 @@ Preferences > Appearance also provides a global schematic font family, separate 
 
 Use **File > SVG Export**, **Ctrl+E**, or the page-and-arrow icon on the File toolbar. Export includes the whole committed schematic and its visible labels, fitted with a small margin on a transparent background. It preserves vector artwork and white symbol fills; text remains editable. Grid, selection highlights and unfinished edits are excluded. The save dialog supplies the `.svg` suffix. Export does not change the schematic filename or saved/undo state.
 
+To make text look right on machines without your schematic font, enable **Embed this font in SVG exports** in Preferences > Appearance. Exports then carry the font (adding roughly the font file's size) and browsers display it. Only enable this for fonts whose licence allows redistribution, such as SIL Open Font Licence fonts like Patrick Hand. Fonts that forbid embedding are skipped with a status-bar message.
+
 ## OTA bias position
 
 Select a single OTA to change **Bias position: Below / Above** in Properties. The change preserves terminal roles, repairs attached orthogonal wires, and is undoable; invalid routes leave the document unchanged. Directions refer to the normal symbol pose before rotation/flipping. The palette shows one OTA for each supply configuration, initially with bias below; use the dropdown to choose Above. The Above definitions stay in the library and saved documents but are hidden from the palette. Existing embedded symbols without this metadata retain their saved artwork and do not gain the control silently; adopt the current library definition through symbol-conflict review if wanted.

@@ -164,6 +164,8 @@ qt_add_executable(Schematic
     symbolrenderer.h
     schematicsvgexporter.cpp
     schematicsvgexporter.h
+    svgfontembedder.cpp
+    svgfontembedder.h
     symbolpackagestore.cpp
     symbolpackagestore.h
     symbolimportdialog.cpp

@@ -124,6 +124,7 @@ qt_add_executable(schematicopen_tests
     ../symbolimportdialog.cpp ../symbolimportdialog.h
     ../symbolpreviewwidget.cpp ../symbolpreviewwidget.h
     ../schematicsvgexporter.cpp ../schematicsvgexporter.h
+    ../svgfontembedder.cpp ../svgfontembedder.h
 )
 target_link_libraries(schematicopen_tests PRIVATE Qt6::Widgets Qt6::Svg Qt6::Test schematiccore)
 add_test(NAME schematicopen_tests COMMAND schematicopen_tests)
@@ -149,6 +150,7 @@ set_tests_properties(schematicselection_tests PROPERTIES
 qt_add_executable(schematicexport_tests
     tst_schematicexport.cpp
     ../schematicsvgexporter.cpp ../schematicsvgexporter.h
+    ../svgfontembedder.cpp ../svgfontembedder.h
     ../schematicscene.cpp ../schematicscene.h
     ../symbolrenderer.cpp ../symbolrenderer.h
 )

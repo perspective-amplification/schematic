@@ -28,6 +28,7 @@ private:
     QFontComboBox *m_fontFamily;
     QSpinBox *m_labelFontSize;
     QSpinBox *m_noteFontSize;
+    QCheckBox *m_embedSvgFont;
     QComboBox *m_drawingVariation;
     QComboBox *m_drawingStrokes;
     QDoubleSpinBox *m_drawingLooseness;
