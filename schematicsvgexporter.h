@@ -22,6 +22,8 @@ public:
                              QString *error = nullptr, QString *warning = nullptr);
     static bool write(const Document &document, const QString &path, QString *error = nullptr,
                       QString *warning = nullptr);
+    static bool write(const Document &document, const QString &path, const DrawingOptions &options,
+                      QString *error = nullptr, QString *warning = nullptr);
 };
 
 #endif // SCHEMATICSVGEXPORTER_H

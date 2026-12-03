@@ -50,6 +50,18 @@ Use **File > SVG Export**, **Ctrl+E**, or the page-and-arrow icon on the File to
 
 To make text look right on machines without your schematic font, enable **Embed the current style's font in SVG exports** in Preferences > Appearance. Exports then carry the font for the current drawing style (adding roughly the font file's size) and browsers display it. Only enable this for fonts whose licence allows redistribution, such as SIL Open Font Licence fonts like Patrick Hand. Fonts that forbid embedding are skipped with a status-bar message.
 
+### Command-line export
+
+`schematic-cli` exports a schematic to SVG without opening a window, for scripts and batch jobs. It is installed next to `Schematic` (in `bin` on Windows).
+
+```powershell
+schematic-cli --export-svg drawing.svg drawing.schematic
+```
+
+It uses your saved drawing style, fonts and font-embedding preference, exactly like **File > SVG Export**. Add `--drawing-style standard` or `--drawing-style hand-drawn` to override the style for that export only; your preference is not changed. `--help` lists the options and `--version` shows the version.
+
+No dialogs are shown. If the drawing's saved symbols differ from your library, the definitions saved in the drawing are used and your library is left unchanged. Problems that do not stop the export, such as repaired wire endpoints or a font that cannot be embedded, are printed as warnings. The program exits with **0** on success, **1** when the drawing cannot be loaded or the SVG cannot be written (an existing output file is then left unchanged), and **2** for incorrect arguments.
+
 ## OTA bias position
 
 Select a single OTA to change **Bias position: Below / Above** in Properties. The change preserves terminal roles, repairs attached orthogonal wires, and is undoable; invalid routes leave the document unchanged. Directions refer to the normal symbol pose before rotation/flipping. The palette shows one OTA for each supply configuration, initially with bias below; use the dropdown to choose Above. The Above definitions stay in the library and saved documents but are hidden from the palette. Existing embedded symbols without this metadata retain their saved artwork and do not gain the control silently; adopt the current library definition through symbol-conflict review if wanted.

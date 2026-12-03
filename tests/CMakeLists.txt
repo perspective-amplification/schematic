@@ -150,10 +150,15 @@ set_tests_properties(schematicselection_tests PROPERTIES
 qt_add_executable(schematicexport_tests
     tst_schematicexport.cpp
     ../schematicsvgexporter.cpp ../schematicsvgexporter.h
+    ../commandlineexport.cpp ../commandlineexport.h
+    ../symbolpackagestore.cpp ../symbolpackagestore.h
     ../svgfontembedder.cpp ../svgfontembedder.h
     ../schematicscene.cpp ../schematicscene.h
     ../symbolrenderer.cpp ../symbolrenderer.h
 )
 target_link_libraries(schematicexport_tests PRIVATE Qt6::Widgets Qt6::Svg Qt6::Test schematiccore)
+# The real console program, to check options survive QApplication's own parsing.
+add_dependencies(schematicexport_tests schematic-cli)
+target_compile_definitions(schematicexport_tests PRIVATE SCHEMATIC_CLI_PATH="$<TARGET_FILE:schematic-cli>")
 add_test(NAME schematicexport_tests COMMAND schematicexport_tests)
 set_tests_properties(schematicexport_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

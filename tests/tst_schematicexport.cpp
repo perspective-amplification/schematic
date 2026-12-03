@@ -2,6 +2,7 @@
 #include "../symbolrenderer.h"
 #include "../schematicfont.h"
 #include "../svgfontembedder.h"
+#include "../commandlineexport.h"
 #include <QFontDatabase>
 #include <QtEndian>
 #include <QSettings>
@@ -19,6 +20,7 @@
 #include <QTemporaryDir>
 #include <QXmlStreamReader>
 #include <QTextBlock>
+#include <QProcess>
 #include <QtTest>
 
 class ExportScene : public SchematicScene
@@ -41,6 +43,8 @@ private slots:
     void sfntAssemblyChecksums();
     void svgFontEmbeddingFollowsPreference();
     void exportUsesDrawingStyleFonts();
+    void commandLineExport();
+    void consoleProgramExports();
     void drawingOptionsExportAndReview();
     void handDrawnExportMatchesSceneAndTopology();
     void noteAppearanceExport();
@@ -747,4 +751,121 @@ void SchematicExportTests::exportUsesDrawingStyleFonts()
     std::tie(families, sizes)=attributes(SchematicSvgExporter::render(doc));
     QVERIFY(families.contains("Courier New")); QVERIFY(!families.contains("Times New Roman"));
     QVERIFY(sizes.contains("17")); QVERIFY(!sizes.contains("9")); QVERIFY(!sizes.contains("14"));
+}
+
+void SchematicExportTests::commandLineExport()
+{
+    const auto oldOrg=QCoreApplication::organizationName(), oldApp=QCoreApplication::applicationName();
+    const auto oldFormat=QSettings::defaultFormat();
+    QTemporaryDir settingsDirectory; QVERIFY(settingsDirectory.isValid());
+    QCoreApplication::setOrganizationName("SchematicCliTests"); QCoreApplication::setApplicationName("Cli");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,settingsDirectory.path());
+    const auto restoreSettingsContext=qScopeGuard([&] {
+        QSettings::setDefaultFormat(oldFormat);
+        QCoreApplication::setOrganizationName(oldOrg); QCoreApplication::setApplicationName(oldApp);
+    });
+    QSettings settings; settings.clear();
+    const auto cleanup=qScopeGuard([&] { settings.clear(); });
+
+    struct Result { int code; QString out, err; };
+    const auto run=[](QStringList arguments) {
+        arguments.prepend("schematic-cli");
+        QString out, err; QTextStream outStream(&out), errStream(&err);
+        const int code=CommandLineExport::run(arguments,outStream,errStream);
+        outStream.flush(); errStream.flush();
+        return Result{code,out,err};
+    };
+
+    auto result=run({"--help"});
+    QCOMPARE(result.code,0); QVERIFY(result.out.contains("--export-svg")); QVERIFY(result.out.contains("--drawing-style"));
+    result=run({"--version"}); QCOMPARE(result.code,0); QVERIFY(!result.out.isEmpty());
+
+    QTemporaryDir directory; QVERIFY(directory.isValid());
+    Document doc; doc.addComponent(SymbolIds::Resistor,{});
+    doc.addNote({0,40},"Command-line note",100);
+    const QString input=directory.filePath("drawing.schematic");
+    { QFile file(input); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(doc.toJsonBytes()); }
+    const QString output=directory.filePath("drawing.svg");
+
+    // Usage errors exit with 2 and write nothing.
+    for(const QStringList &arguments : {QStringList{}, QStringList{input}, QStringList{"--export-svg",output},
+             QStringList{"--export-svg",output,input,input}, QStringList{"--export-svg",output,"--drawing-style","sketchy",input},
+             QStringList{"--unknown","--export-svg",output,input}, QStringList{input,"--export-svg"}}) {
+        result=run(arguments);
+        QVERIFY2(result.code==2, qPrintable(arguments.join(' ')));
+        QVERIFY(result.err.contains("--help")); QVERIFY(!QFile::exists(output));
+    }
+
+    // Load failures exit with 1.
+    result=run({"--export-svg",output,directory.filePath("missing.schematic")});
+    QCOMPARE(result.code,1); QVERIFY(result.err.contains("Could not open")); QVERIFY(!QFile::exists(output));
+    const QString broken=directory.filePath("broken.schematic");
+    { QFile file(broken); QVERIFY(file.open(QIODevice::WriteOnly)); file.write("{\"formatVersion\": 99}"); }
+    result=run({"--export-svg",output,broken});
+    QCOMPARE(result.code,1); QVERIFY(result.err.contains("could not be loaded")); QVERIFY(!QFile::exists(output));
+
+    const auto readOutput=[&] { QFile file(output); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray(); };
+    DrawingOptions hand; hand.style=DrawingStyle::HandDrawn;
+    const QByteArray standard=SchematicSvgExporter::render(doc,DrawingOptions{});
+    const QByteArray handDrawn=SchematicSvgExporter::render(doc,hand);
+    QVERIFY(standard!=handDrawn);
+
+    // Success matches File > SVG Export with the saved style.
+    result=run({"--export-svg",output,input});
+    QVERIFY2(result.code==0, qPrintable(result.err)); QVERIFY(result.err.isEmpty()); QVERIFY(result.out.isEmpty());
+    QCOMPARE(readOutput(),standard);
+    settings.setValue("drawing/style","hand-drawn");
+    result=run({input,"--export-svg",output});
+    QCOMPARE(result.code,0); QCOMPARE(readOutput(),handDrawn);
+
+    // --drawing-style overrides for this run only.
+    result=run({"--export-svg",output,"--drawing-style","standard",input});
+    QCOMPARE(result.code,0); QCOMPARE(readOutput(),standard);
+    QVERIFY(DrawingOptions::saved().handDrawn());
+    settings.setValue("drawing/style","standard");
+    result=run({"--drawing-style","hand-drawn","--export-svg",output,input});
+    QCOMPARE(result.code,0); QCOMPARE(readOutput(),handDrawn);
+    QVERIFY(!DrawingOptions::saved().handDrawn());
+
+    // Write failures exit with 1 and leave an existing output untouched.
+    result=run({"--export-svg",directory.filePath("no-such-folder/out.svg"),input});
+    QCOMPARE(result.code,1); QVERIFY(result.err.contains("Could not export"));
+    QCOMPARE(readOutput(),handDrawn);
+
+    // Font-embedding problems are warnings; the export still succeeds.
+    settings.setValue("export/embedSvgFont",true);
+    settings.setValue("appearance/schematicFontFamily","No Such Schematic Font 7Q");
+    result=run({"--export-svg",output,input});
+    QCOMPARE(result.code,0); QVERIFY(result.err.startsWith("warning: ")); QVERIFY(result.err.contains("not installed"));
+    QVERIFY(!readOutput().contains("@font-face"));
+}
+
+void SchematicExportTests::consoleProgramExports()
+{
+    // Runs the built schematic-cli. Results do not depend on the user's saved
+    // style because --drawing-style is given explicitly.
+    QTemporaryDir directory; QVERIFY(directory.isValid());
+    Document doc; doc.addComponent(SymbolIds::Resistor,{});
+    const QString input=directory.filePath("drawing.schematic");
+    { QFile file(input); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(doc.toJsonBytes()); }
+    const auto run=[](const QStringList &arguments) {
+        QProcess process; process.start(QStringLiteral(SCHEMATIC_CLI_PATH), arguments);
+        if(!process.waitForFinished(30000)) { process.kill(); return std::make_pair(-1,QByteArray()); }
+        return std::make_pair(process.exitStatus()==QProcess::NormalExit ? process.exitCode() : -1,
+                              process.readAllStandardError());
+    };
+    const auto read=[](const QString &path) { QFile file(path); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray(); };
+    const QString standard=directory.filePath("standard.svg"), hand=directory.filePath("hand.svg");
+    auto result=run({"--export-svg",standard,"--drawing-style","standard",input});
+    QVERIFY2(result.first==0, result.second.constData());
+    result=run({"--export-svg",hand,"--drawing-style","hand-drawn",input});
+    QVERIFY2(result.first==0, result.second.constData());
+    QVERIFY(!read(standard).isEmpty()); QVERIFY(!read(hand).isEmpty());
+    QVERIFY(read(standard)!=read(hand));
+    QVERIFY(QSvgRenderer(read(standard)).isValid());
+    result=run({"--export-svg",standard});
+    QCOMPARE(result.first,2); QVERIFY(result.second.contains("--help"));
+    result=run({"--export-svg",directory.filePath("out.svg"),directory.filePath("missing.schematic")});
+    QCOMPARE(result.first,1); QVERIFY(result.second.contains("Could not open"));
 }

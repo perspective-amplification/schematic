@@ -24,6 +24,17 @@ Opt-in through Preferences > Appearance, **Embed the current style's font in SVG
 - Disable export for a document with no components, wires or notes. Note-only schematics are exportable, with wrapped text but no editing frames or handles. Export otherwise works independently of editing mode and selection; it does not change the schematic filename, document contents, undo history or clean state. Cancelling the dialog produces no export.
 - PNG/PDF, page sizes, export settings and converting text to outlines are outside this change.
 
+## Command-line export
+
+`schematic-cli` is a separate console-subsystem executable, so shells wait for it and receive its exit code and output (the GUI `Schematic.exe` is a Windows GUI-subsystem program). Only its `main()` (`climain.cpp`) differs: document loading and the format come from `schematiccore`, and the scene, renderer, exporter, fonts, drawing options and symbol package store come from the shared `schematicapp` static library that the GUI also links. It uses the application's organisation and application names, so it reads the same preferences and user symbol packages.
+
+- `schematic-cli --export-svg <output.svg> [--drawing-style standard|hand-drawn] <input.schematic>`, plus `--help` and `--version`. The option is `--drawing-style` because `QApplication` consumes `--style` as its widget-theme option.
+- Export uses the saved drawing style, fonts and embedding preference through `SchematicSvgExporter::write`; `--drawing-style` overrides the style for that run without saving it.
+- User symbol packages load into the application library first, so v1/v2 documents resolve imported symbols. Symbol conflicts use the embedded definitions (the GUI's default choice) and never change the library. Load warnings, conflicts and font-embedding problems go to stderr as warnings.
+- Exit codes: 0 success, 1 load/render/write failure (atomic write; an existing destination is preserved), 2 usage error. Help and version go to stdout.
+- No window is created. Windows and macOS use their native platform plugin (the offscreen plugin cannot see installed Windows fonts); on other Unix systems without `DISPLAY` or `WAYLAND_DISPLAY` the offscreen plugin is selected unless `QT_QPA_PLATFORM` is set.
+- The logic is `CommandLineExport::run()` (`commandlineexport.*`), tested in-process for usage, load, write and warning cases, and end to end by running the built `schematic-cli`.
+
 ## Validation
 
 Focused exporter checks cover XML validity, vector paths rather than embedded images, editable/escaped text and hidden properties, monochrome fills, opaque white margins, junction dots, tight bounds, rotated/mirrored artwork, exclusion of live selection/drafts, valid SVG reload and file-failure preservation. The window check covers a shared menu/toolbar action, icon, Ctrl+E, cancellation, the default suffix, and unchanged document/history/filename/selection.

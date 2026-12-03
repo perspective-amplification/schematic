@@ -149,17 +149,15 @@ qt_add_resources(schematiccore symbol_library
         core/symbols/block-variable-band-stop.json
 )
 
-qt_add_executable(Schematic
-    WIN32 MACOSX_BUNDLE
-    main.cpp
-    mainwindow.cpp
-    mainwindow.h
+# schematicapp: rendering, export and symbol storage shared by the GUI and
+# the console exporter, so both draw and export with the same code.
+add_library(schematicapp STATIC
     schematicscene.cpp
     schematicscene.h
     schematicitems.h
-    schematicview.cpp
-    schematicview.h
-    symbolmimedata.h
+    schematicfont.h
+    drawingoptions.h
+    documentselection.h
     symbolrenderer.cpp
     symbolrenderer.h
     schematicsvgexporter.cpp
@@ -168,13 +166,33 @@ qt_add_executable(Schematic
     svgfontembedder.h
     symbolpackagestore.cpp
     symbolpackagestore.h
+    commandlineexport.cpp
+    commandlineexport.h
+)
+target_include_directories(schematicapp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(schematicapp
+    PUBLIC
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+        Qt6::Svg
+        schematiccore
+)
+
+qt_add_executable(Schematic
+    WIN32 MACOSX_BUNDLE
+    main.cpp
+    mainwindow.cpp
+    mainwindow.h
+    schematicview.cpp
+    schematicview.h
+    symbolmimedata.h
     symbolimportdialog.cpp
     symbolimportdialog.h
     symbolpreviewwidget.cpp
     symbolpreviewwidget.h
     documenteditcontroller.cpp
     documenteditcontroller.h
-    documentselection.h
     propertiespanel.cpp
     propertiespanel.h
     preferencesdialog.cpp
@@ -189,8 +207,17 @@ target_link_libraries(Schematic
         Qt6::Gui
         Qt6::Widgets
         Qt6::Svg
+        schematicapp
         schematiccore
 )
+
+# Console program for scripted, windowless export. A console subsystem
+# executable lets shells wait for it and see its exit code and messages.
+qt_add_executable(schematic-cli
+    climain.cpp
+)
+target_compile_definitions(schematic-cli PRIVATE SCHEMATIC_VERSION="${PROJECT_VERSION}")
+target_link_libraries(schematic-cli PRIVATE schematicapp schematiccore)
 
 if(BUILD_TESTING)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
@@ -198,7 +225,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-install(TARGETS Schematic
+install(TARGETS Schematic schematic-cli
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

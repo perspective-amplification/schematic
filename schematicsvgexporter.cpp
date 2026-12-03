@@ -90,7 +90,13 @@ QByteArray SchematicSvgExporter::render(const Document &document, const DrawingO
 bool SchematicSvgExporter::write(const Document &document, const QString &path, QString *error,
                                  QString *warning)
 {
-    const QByteArray bytes = render(document, error, warning);
+    return write(document, path, DrawingOptions::saved(), error, warning);
+}
+
+bool SchematicSvgExporter::write(const Document &document, const QString &path, const DrawingOptions &options,
+                                 QString *error, QString *warning)
+{
+    const QByteArray bytes = render(document, options, error, warning);
     if (bytes.isEmpty()) return false;
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {

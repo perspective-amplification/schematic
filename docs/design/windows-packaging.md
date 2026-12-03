@@ -20,7 +20,7 @@ Artifacts go in build-package/packages: Schematic-0.1.0-Windows-x64.exe and Sche
 
 ## Contents and behavior
 
-- The executable is in bin, accompanied by Qt DLLs, runtime support and qt.conf; Qt plugins and translations follow Qt's deployment layout. Built-in symbols are already embedded application resources.
+- The executables are in bin: Schematic.exe and the schematic-cli.exe console exporter, which share the same Qt DLLs and are accompanied by Qt DLLs, runtime support and qt.conf; Qt plugins and translations follow Qt's deployment layout. Built-in symbols are already embedded application resources.
 - The installer uses the standard CPack NSIS workflow: administrator installation, Start-menu shortcut, installed-app entry and uninstaller. A later release uses the same install-directory and registry identity and offers to uninstall the previous version first. No PATH change is requested.
 - Extract the entire ZIP before running bin/Schematic.exe. This is an installation-free distribution, not a separate portable settings profile: preferences and user symbols still use the normal user locations.
 - No file associations, automatic updates, custom icon, signing or publishing are added in this first pass. File association support also needs application-side command-line filename handling.

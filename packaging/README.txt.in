@@ -15,4 +15,11 @@ available Qt SPDX dependency metadata are included in that directory.
 Qt version: @Qt6_VERSION@. Upstream sources: https://download.qt.io/archive/qt/
 
 SVG exports reference installed fonts. Other machines may substitute fonts that
-are not installed; font files are not bundled with Schematic or embedded in SVG.
+are not installed, unless Preferences > Appearance > "Embed the current style's
+font in SVG exports" is enabled. Font files are not bundled with Schematic.
+
+Command-line export: bin/schematic-cli exports a schematic to SVG without
+opening a window, using your saved preferences. For example:
+  schematic-cli --export-svg drawing.svg [--drawing-style standard|hand-drawn] drawing.schematic
+Run schematic-cli --help for details. It exits with 0 on success, 1 if the
+export fails and 2 for incorrect arguments.

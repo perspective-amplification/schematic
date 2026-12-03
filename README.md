@@ -13,7 +13,7 @@ Schematic is a Qt 6 desktop application for drawing clear, presentation-quality 
 - A canvas with grid snapping, pan and zoom, component placement, and orthogonal wires that stay connected to terminals when components move, with branches and junction dots.
 - A data-driven symbol library of 74 definitions in `core/symbols/`: passives, diodes, transistors and FETs, op-amps and OTAs, valves, jacks and switches, power rails, grounds and ports, and block-schematic functions and filters.
 - Editable reference, value and custom properties with movable label blocks, text notes, group selection and transforms, clipboard and undo/redo.
-- Import and export of symbols as SVG, versioned `.schematic` JSON files, and SVG export of whole schematics, including an optional hand-drawn style.
+- Import and export of symbols as SVG, versioned `.schematic` JSON files, and SVG export of whole schematics, including an optional hand-drawn style, from the app or from the `schematic-cli` console program.
 
 The [user guide](docs/user-guide.md) covers operation, and [file-format.md](docs/file-format.md) the saved format. A summary of known issues and planned work is in [ROADMAP.md](ROADMAP.md).
 
