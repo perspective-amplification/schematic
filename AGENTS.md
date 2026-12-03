@@ -69,10 +69,10 @@ No PCB features, simulation, automatic routing, or general-purpose artwork edito
 
 ## Working efficiently
 
-- Work on one approved ROADMAP chunk per task. Do not start the next chunk without approval.
-- Read the files named in the chunk brief and what they directly depend on. Do not scan the whole repo, and skip `LICENSE`, build directories and generated files.
-- Prefer targeted edits to rewriting whole files, and do not re-read files already in context unless they changed.
-- If the brief is ambiguous or the change would exceed its scope, stop and ask rather than exploring.
+- Keep each task to the request at hand or one approved ROADMAP chunk; do not roll on into the next without approval.
+- Read the files the task touches and what they directly depend on rather than scanning the whole repo; skip `LICENSE`, build directories and generated files.
+- Prefer targeted edits to rewriting whole files.
+- If the request is ambiguous or the change would grow beyond it, ask before widening the scope.
 - Keep the final report short: what changed, what was run, what was not. These rules never override the testing and reporting requirements above.
 
 ## Documentation
