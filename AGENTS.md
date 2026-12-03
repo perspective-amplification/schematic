@@ -1,5 +1,7 @@
 # Project context and working guidance
 
+Schematic follows the [Perspective Amplification software standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md). This file is the single source of agent guidance; `CLAUDE.md` only imports it. The maintainer's machine setup is in [docs/dev-environment.md](docs/dev-environment.md).
+
 ## Product goal
 
 This project is a Qt 6 desktop application for drawing clear, presentation-quality guitar pedal schematics. Its priority is visual readability and layout control. It is a schematic drawing tool, not a PCB layout or circuit simulation tool.
@@ -34,7 +36,7 @@ No PCB features, simulation, automatic routing, or general-purpose artwork edito
 
 ## Collaboration and implementation workflow
 
-- Direction and architecture are worked out directly between the user and Claude in the Claude Project. Other tools (for example Codex, or an agent working in the repository) may implement or review, but they follow the plans and approvals recorded in this repository and do not set direction.
+- Direction and architecture are decided by the maintainer, often in discussion with an AI assistant. Any agent working in the repository (Claude Code, Codex or another) implements or reviews against the plans and approvals recorded here and does not set direction.
 - For substantial feature work, first inspect the existing code and conventions and propose a short, reviewable implementation plan. Explain the model, symbol geometry and terminal placement, net/routing representation, and scene/view interaction. Call out choices that would be costly to change later.
 - Do not begin implementation until the user has approved that plan. Once approved, implement only the agreed milestone and work in small, reviewable steps.
 - Keep changes aligned with the approved scope. Prefer focused tests for connectivity, moving connected components, and save/load when implementing the model and persistence; do not expand into unrelated test infrastructure.
@@ -50,11 +52,27 @@ No PCB features, simulation, automatic routing, or general-purpose artwork edito
 
 - The project is currently named `Schematic`; the product name is not settled.
 - Build system: CMake. Qt requirement currently specified as Qt 6.5 with Core, Gui, and Widgets for the app; Qt Test is required only when `BUILD_TESTING` is enabled.
-- Existing source includes `main.cpp`, `mainwindow.*`, `schematicscene.*`, and `schematicview.*`.
 - Checked-in CMake presets (`default`, `mingw`) are portable; Qt kit paths belong in a git-ignored `CMakeUserPresets.json`, as described in the README.
+
+## Library symbols
+
+- Follow [docs/design/symbol-style-guide.md](docs/design/symbol-style-guide.md) and copy the nearest existing symbol or `symbol-templates/grid10` reference rather than starting from a blank file.
+- A new symbol needs its JSON file in `core/symbols/`, a manifest entry in the matching category, the CMake resource entry and a test.
+- Run `python scripts/check_symbols.py` before reporting the work, and `--baseline origin/main` when editing a released symbol (terminals are frozen under a released ID). Use `--sheet` to render a contact sheet and compare the new symbol with its neighbours at the same scale. A clean run proves the mechanical rules only; look at the result.
+- When the maintainer corrects a symbol, propose the matching rule for the style guide.
+- Symbol artwork is CC0 ([LICENSE-ARTWORK](LICENSE-ARTWORK)). Draw new symbols from scratch to the style guide; do not trace or copy artwork from datasheets, other CAD libraries or other schematic tools.
+
+## Working efficiently
+
+- Work on one approved ROADMAP chunk per task. Do not start the next chunk without approval.
+- Read the files named in the chunk brief and what they directly depend on. Do not scan the whole repo, and skip `LICENSE`, build directories and generated files.
+- Prefer targeted edits to rewriting whole files, and do not re-read files already in context unless they changed.
+- If the brief is ambiguous or the change would exceed its scope, stop and ask rather than exploring.
+- Keep the final report short: what changed, what was run, what was not. These rules never override the testing and reporting requirements above.
 
 ## Documentation
 
 - Keep this file focused on product goals and collaboration guidance.
+- New source files carry `// SPDX-License-Identifier: GPL-3.0-or-later` and `// Copyright (c) 2025-2026 Oliver Gardiner`.
 - `DECISIONS.md` records settled design choices; `ROADMAP.md` tracks unresolved defects, open choices, and later product ideas.
 - The repository documentation is the source of truth. Keep claims about current behavior aligned with the code; identify known issues as unresolved until they are fixed and verified.

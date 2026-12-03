@@ -296,3 +296,19 @@ The four Grid 10 reference pairs and their packaged ID mapping are recorded in t
 ## Property block alignment
 
 Property rows share a horizontal anchor and use Left, Middle or Right justification. Default to Left; rails and grounds default to Middle. Set optional native JSON/SVG sidecar `defaultPropertyJustification` to `left`, `middle` or `right` (omitted means Left). This default applies on placement only; instance choices survive edits, library updates, layout switching and paste. Automatic blocks sit below transformed artwork, anchored to its matching left/centre/right position. Manual anchors snap to the application grid in Preferences > Appearance, default 2 scene units. Text stays upright under component rotation and flipping; reset position preserves justification.
+
+## Automated checks
+
+`scripts/check_symbols.py` checks the mechanical rules in this guide against `core/symbols/`, or against named files:
+
+- terminals are multiples of 10 and each is the exposed end of a visible lead, horizontal or vertical at the tip;
+- two-terminal passives span 40 units;
+- fills are none, white or `fillColor: "black"`; primitive kinds are known;
+- IDs and terminal names are unique, every file is in `manifest.json` and its category matches the manifest placement;
+- with `--baseline REF`, a released symbol keeps its terminal count, order, names and positions.
+
+`--sheet build/symbols.svg` renders every symbol at one scale with terminals marked, for comparing a new symbol with its neighbours. The script cannot judge proportions or visual weight, so review the contact sheet before approving a symbol. Add a rule here, and to the script where it can be checked, whenever a symbol is corrected by hand.
+
+## Licence
+
+Symbols and templates are dedicated to the public domain under CC0 1.0 (see [LICENSE-ARTWORK](../../LICENSE-ARTWORK)). Only add symbols that are the contributor's own work, or drawn from scratch to the rules here, and not traced or copied from a manufacturer's datasheet drawing, a CAD library or another schematic tool.
