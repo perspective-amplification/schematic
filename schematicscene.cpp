@@ -824,11 +824,14 @@ void SchematicScene::endDrag()
         commitEdit(tr("Move property block"), [this, id, offset] {
             return m_document->setPropertyBlockOffset({id}, offset);
         });
-    } else if (shouldCommit && !delta.isNull())
-        commitEdit(tr("Move selection"), [this, retained, delta]() {
+    } else if (shouldCommit && !delta.isNull()) {
+        Selection after = retained;
+        if (commitEdit(tr("Move selection"), [this, retained, delta, &after]() {
             return m_document && m_document->transformSelection(retained.components, retained.wires,
-                                                {SelectionTransform::Kind::Translate, delta}, retained.notes);
-        });
+                                                {SelectionTransform::Kind::Translate, delta}, retained.notes,
+                                                &after.wires);
+        }, [&after] { return after; })) retained = after;
+    }
     // Also restore a rejected/no-op preview when no command rebuild occurs.
     if (m_document) renderDocument(*m_document, retained);
     emit moveStateChanged();
@@ -885,9 +888,11 @@ bool SchematicScene::transformSelected(SelectionTransform::Kind kind, int quarte
     else if (kind == SelectionTransform::Kind::FlipVertical)
         description = tr("Flip selection vertically");
     else return false;
-    const bool accepted = commitEdit(description, [this, targets, kind, quarterTurns, pivot]() {
-        return m_document->transformSelection(targets.components, targets.wires, {kind, {}, pivot, quarterTurns}, targets.notes);
-    });
+    Selection after = targets;
+    const bool accepted = commitEdit(description, [this, targets, kind, quarterTurns, pivot, &after]() {
+        return m_document->transformSelection(targets.components, targets.wires, {kind, {}, pivot, quarterTurns},
+                                              targets.notes, &after.wires);
+    }, [&after] { return after; });
     if (!accepted)
         emit statusMessage(tr("The selection was unchanged or the transform would create an invalid wire route."));
     return accepted;

@@ -23,31 +23,7 @@ bool samePoint(const QPointF &a, const QPointF &b)
 
 bool pointOnSegment(const QPointF &p, const QPointF &a, const QPointF &b)
 {
-    if (near(a.x(), b.x()))
-        return near(p.x(), a.x()) && p.y() >= std::min(a.y(), b.y()) - kRouteGeometryEpsilon
-            && p.y() <= std::max(a.y(), b.y()) + kRouteGeometryEpsilon;
-    if (near(a.y(), b.y()))
-        return near(p.y(), a.y()) && p.x() >= std::min(a.x(), b.x()) - kRouteGeometryEpsilon
-            && p.x() <= std::max(a.x(), b.x()) + kRouteGeometryEpsilon;
-    return false;
-}
-
-QVector<QPointF> compactRoute(const QVector<QPointF> &points)
-{
-    QVector<QPointF> cleaned;
-    for (const QPointF &point : points) {
-        if (!cleaned.isEmpty() && samePoint(cleaned.last(), point)) continue;
-        while (cleaned.size() >= 2) {
-            const QPointF u = cleaned.last() - cleaned[cleaned.size() - 2];
-            const QPointF v = point - cleaned.last();
-            const bool collinear = (near(u.x(), 0) && near(v.x(), 0))
-                                || (near(u.y(), 0) && near(v.y(), 0));
-            if (!collinear || QPointF::dotProduct(u, v) <= 0) break;
-            cleaned.removeLast();
-        }
-        cleaned.append(point);
-    }
-    return cleaned;
+    return pointOnRouteSegment(p, a, b);
 }
 
 bool hasStationaryThroughRun(const QVector<WireRoute> &routes, NodeId node, const QSet<WireId> &moving)
@@ -304,65 +280,9 @@ ComponentId Document::placeComponent(const SymbolId &symbolId, QPointF position,
     Document candidate = *this;
     const ComponentId id = candidate.addComponent(symbolId, position, rotation);
     if (id == kInvalidComponentId) return id;
-    const Component placed = *candidate.component(id);
     QStringList skipped;
-    for (TerminalId t = 0; t < candidate.terminalCount(placed); ++t) {
-        const QPointF point = candidate.terminalPosition(placed, t);
-        const WireEndpoint terminal = makeTerminalEndpoint(id, t);
-        QVector<WireId> hits;
-        std::optional<WireEndpoint> shared;
-        bool ambiguous = false;
-        for (const auto &route : candidate.m_wires) {
-            bool touches = false;
-            for (int i = 0; i + 1 < route.vertices.size(); ++i) {
-                if (pointOnSegment(point, route.vertices[i], route.vertices[i + 1])) {
-                    touches = true;
-                    break;
-                }
-            }
-            if (!touches) continue;
-            std::optional<WireEndpoint> endpoint;
-            if (samePoint(point, route.vertices.first())) endpoint = route.start;
-            else if (samePoint(point, route.vertices.last())) endpoint = route.end;
-            // Several legs are one site only when they already share the
-            // same endpoint identity. Coordinate crossings remain separate.
-            if (hits.isEmpty()) shared = endpoint;
-            else if (!shared || !endpoint || *shared != *endpoint) ambiguous = true;
-            hits.append(route.id);
-        }
-        if (hits.isEmpty()) continue;
-        if (ambiguous || (shared && isTerminal(*shared))) {
-            skipped.append(QStringLiteral("Terminal %1 was left unconnected: %2.")
-                .arg(candidate.symbol(symbolId)->terminals[t].name,
-                     ambiguous ? QStringLiteral("more than one wire connection touches it")
-                               : QStringLiteral("the point is occupied by another component terminal")));
-            continue;
-        }
-        if (shared) {
-            // Replace the bare node with the placed terminal identity. All
-            // its legs retain their routes, IDs and electrical connectivity.
-            const NodeId node = std::get<NodeId>(*shared);
-            for (auto &route : candidate.m_wires) {
-                if (route.start == *shared) { route.start = terminal; route.vertices.first() = point; }
-                if (route.end == *shared) { route.end = terminal; route.vertices.last() = point; }
-            }
-            candidate.m_nodes.remove(node);
-        } else {
-            QVector<QPointF> left, right;
-            WireEndpoint start, end;
-            if (!candidate.computeBranchSplit(hits.first(), point, &left, &right, &start, &end)
-                || !idsAvailable(candidate.m_nextWireId, 2))
-                return kInvalidComponentId;
-            const WireId leftId = candidate.allocateWireId();
-            const WireId rightId = candidate.allocateWireId();
-            const auto it = std::find_if(candidate.m_wires.begin(), candidate.m_wires.end(),
-                [&](const WireRoute &route) { return route.id == hits.first(); });
-            const int index = static_cast<int>(std::distance(candidate.m_wires.begin(), it));
-            candidate.m_wires.removeAt(index);
-            candidate.m_wires.insert(index, WireRoute{rightId, right, terminal, end});
-            candidate.m_wires.insert(index, WireRoute{leftId, left, start, terminal});
-        }
-    }
+    if (!candidate.attachComponentTerminals(id, &skipped)) return kInvalidComponentId;
+    candidate.tidyConnections();
     for (const auto &route : candidate.m_wires)
         if (validateRouteGeometry(route.vertices) != RouteGeometryError::None)
             return kInvalidComponentId;
@@ -421,8 +341,8 @@ bool Document::commitComponentChange(ComponentId id, const Component &changed)
                            [id](const Component &item) { return item.id() == id; });
     if (it == m_components.end())
         return false;
-    QVector<WireRoute> candidateWires = m_wires;
-    for (WireRoute &route : candidateWires) {
+    Document candidate = *this;
+    for (WireRoute &route : candidate.m_wires) {
         if (isTerminal(route.start) && std::get<TerminalRef>(route.start).component == id) {
             const TerminalRef ref = std::get<TerminalRef>(route.start);
             if (!moveRouteEndpoint(&route, true, terminalPosition(changed, ref.terminal)))
@@ -434,14 +354,18 @@ bool Document::commitComponentChange(ComponentId id, const Component &changed)
                 return false;
         }
     }
-    *it = changed;
-    m_wires = std::move(candidateWires);
+    *std::find_if(candidate.m_components.begin(), candidate.m_components.end(),
+                  [id](const Component &item) { return item.id() == id; }) = changed;
+    if (!candidate.attachComponentTerminals(id)) return false;
+    candidate.tidyConnections();
+    *this = std::move(candidate);
     return true;
 }
 
 bool Document::transformSelection(const QVector<ComponentId> &componentIds,
                                   const QVector<WireId> &wireIds,
-                                  const SelectionTransform &transform, const QVector<NoteId> &noteIds)
+                                  const SelectionTransform &transform, const QVector<NoteId> &noteIds,
+                            QVector<WireId> *resultWires)
 {
     const auto finite = [](QPointF p) { return std::isfinite(p.x()) && std::isfinite(p.y()); };
     if ((componentIds.isEmpty() && wireIds.isEmpty() && noteIds.isEmpty())
@@ -554,10 +478,14 @@ bool Document::transformSelection(const QVector<ComponentId> &componentIds,
         if (!fitRouteEndpoints(points, start, end, isNode(route.start) || isNode(route.end)))
             return false;
     }
-    m_components = std::move(candidate.m_components);
-    m_notes = std::move(candidate.m_notes);
-    m_nodes = std::move(candidate.m_nodes);
-    m_wires = std::move(candidate.m_wires);
+    // Moved terminals join wires they now touch, as on placement.
+    for (const Component &item : m_components)
+        if (selectedComponents.contains(item.id()) && !candidate.attachComponentTerminals(item.id()))
+            return false;
+    QHash<WireId, WireId> replaced;
+    candidate.tidyConnections(&replaced);
+    if (resultWires) *resultWires = candidate.survivingWires(replaced, wireIds);
+    *this = std::move(candidate);
     return true;
 }
 
@@ -733,6 +661,7 @@ bool Document::removeSelection(const QVector<ComponentId> &components, const QVe
         if (!note(id)) return false;
         if (candidate.note(id) && !candidate.removeNote(id)) return false;
     }
+    candidate.tidyConnections();
     *this = std::move(candidate);
     return true;
 }
@@ -840,7 +769,7 @@ bool Document::moveWireSegments(const QVector<WireSegmentRef> &segments, QPointF
             candidate.m_nodes[entry.key()] += entry->delta;
     }
 
-    QVector<WireSegmentRef> remapped;
+    QVector<QLineF> selectedRuns;
     for (WireRoute &route : candidate.m_wires) {
         QPointF start, end;
         if (!candidate.endpointPosition(route.start, &start)
@@ -850,7 +779,6 @@ bool Document::moveWireSegments(const QVector<WireSegmentRef> &segments, QPointF
         if (found == runs.cend() && samePoint(points.first(), start)
                                && samePoint(points.last(), end)) continue;
 
-        QVector<QLineF> selectedRuns;
         if (found != runs.cend()) {
             const auto &original = wire(route.id)->vertices;
             const auto anchor = [&](bool atStart, QPointF fixed, const WireEndpoint &endpoint) {
@@ -863,14 +791,18 @@ bool Document::moveWireSegments(const QVector<WireSegmentRef> &segments, QPointF
             };
             if (found->contains(0)) anchor(true, start, route.start);
             if (found->contains(original.size() - 2)) anchor(false, end, route.end);
-            if (result) {
-                for (int i : found.value()) selectedRuns.append(QLineF(points[i], points[i + 1]));
-            }
+            for (int i : found.value()) selectedRuns.append(QLineF(points[i], points[i + 1]));
             if (found->contains(0) && !samePoint(points.first(), start)) points.prepend(start);
             if (found->contains(original.size() - 2) && !samePoint(points.last(), end)) points.append(end);
         }
         if (!fitRouteEndpoints(points, start, end, found == runs.cend())) return false;
-        for (int i = 0; i + 1 < points.size() && !selectedRuns.isEmpty(); ++i) {
+    }
+    candidate.tidyConnections();
+    // Selection follows the drawn runs, whichever routes carry them now.
+    QVector<WireSegmentRef> remapped;
+    for (const WireRoute &route : candidate.m_wires) {
+        const auto &points = route.vertices;
+        for (int i = 0; i + 1 < points.size() && result; ++i) {
             const auto overlaps = [&](const QLineF &run) {
                 const QPointF a = points[i], b = points[i + 1], c = run.p1(), d = run.p2();
                 const auto positiveOverlap = [](qreal a, qreal b, qreal c, qreal d) {
@@ -886,8 +818,7 @@ bool Document::moveWireSegments(const QVector<WireSegmentRef> &segments, QPointF
                 remapped.append({route.id, i});
         }
     }
-    m_nodes = std::move(candidate.m_nodes);
-    m_wires = std::move(candidate.m_wires);
+    *this = std::move(candidate);
     if (result) *result = std::move(remapped);
     return true;
 }
@@ -1095,7 +1026,9 @@ std::optional<WireId> Document::addWireBranching(const PendingWireEndpoint &star
     // consumed above.
     const WireId id = allocateWireId();
     m_wires.append(WireRoute{id, vertices, resolvedStart, resolvedEnd});
-    return id;
+    QHash<WireId, WireId> replaced;
+    tidyConnections(&replaced);
+    return survivingWire(replaced, id);
 }
 
 std::optional<WireId> Document::addWireToPoint(const PendingWireEndpoint &start,

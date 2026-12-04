@@ -104,6 +104,20 @@ private slots:
     // An id that is not in the symbol library cannot be placed, and the
     // failed attempt does not consume a component id.
     void addComponentRejectsUnknownSymbolWithoutConsumingId();
+
+    // Connection tidy-up after editor edits (see DECISIONS.md).
+    // Deleting a branch leaves one straight wire, not two legs at a node.
+    void deletingBranchMergesInlineWires();
+    // Continuing a wire from its free end extends that wire.
+    void drawingFromFreeEndExtendsWire();
+    // Two legs leaving one terminal along the same stretch get a shared
+    // trunk, with the junction dot where they separate.
+    void sharedStretchIsSplitOutAtDivergence();
+    // A route that doubles back over its own free end collapses.
+    void retracedFreeEndCollapses();
+    // A moved or pasted terminal that lands on a wire joins it; a crossing
+    // stays unconnected.
+    void movedAndPastedTerminalsJoinTouchedWires();
 };
 
 #endif // TST_DOCUMENT_H

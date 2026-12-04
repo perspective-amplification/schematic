@@ -162,15 +162,18 @@ void TstDocument::placementConnectsWireInteriorsAndPreservesNets()
             QCOMPARE(loaded.document->toJsonBytes(), doc.toJsonBytes());
             QCOMPARE(loaded.document->junctionPoints(), doc.junctionPoints());
             QVERIFY(doc.moveComponent(rail, position + QPointF(10,10)));
-            QCOMPARE(doc.junctionPoints(), QVector<QPointF>{contact + QPointF(10,10)});
+            // Horizontally both repaired legs drop from the terminal to the
+            // rail, so that stub is split out and the junction stays on it.
+            const QPointF junction = vertical ? contact + QPointF(10,10) : contact + QPointF(10,0);
+            QCOMPARE(doc.junctionPoints(), QVector<QPointF>{junction});
             for (const auto &route : doc.wires())
                 QCOMPARE(validateRouteGeometry(route.vertices), RouteGeometryError::None);
             QCOMPARE(netContaining(doc.computeNets(), {a,1}), netContaining(doc.computeNets(), {rail,0}));
             QVERIFY(doc.removeComponent(rail));
-            QCOMPARE(doc.wires().size(), 2);
-            QCOMPARE(doc.nodes().size(), 1);
+            QCOMPARE(doc.wires().size(), vertical ? 2 : 3);
+            QCOMPARE(doc.nodes().size(), vertical ? 1 : 2);
             QVERIFY(doc.wires()[0].end == doc.wires()[1].start);
-            QVERIFY(doc.junctionPoints().isEmpty());
+            QCOMPARE(doc.junctionPoints(), vertical ? QVector<QPointF>{} : QVector<QPointF>{junction});
         }
     }
 }
@@ -939,4 +942,137 @@ void TstDocument::addComponentRejectsUnknownSymbolWithoutConsumingId()
     QCOMPARE(document.addComponent(SymbolId(), QPointF(0, 0)), kInvalidComponentId);
     QVERIFY(document.components().isEmpty());
     QCOMPARE(document.addComponent(SymbolIds::Resistor, QPointF(0, 0)), ComponentId(1));
+}
+
+void TstDocument::deletingBranchMergesInlineWires()
+{
+    Document doc;
+    const auto a = doc.addComponent(SymbolIds::Resistor, {0, 0});
+    const auto b = doc.addComponent(SymbolIds::Resistor, {100, 0});
+    const auto c = doc.addComponent(SymbolIds::Resistor, {50, 70}, Rotation::Deg90);
+    const auto rail = doc.addWire(makeTerminalEndpoint(a, 1), {}, makeTerminalEndpoint(b, 0));
+    QVERIFY(rail);
+    const auto leg = doc.addWireBranching(BranchSite{*rail, {50, 0}}, {}, makeTerminalEndpoint(c, 0));
+    QVERIFY(leg);
+    QCOMPARE(doc.wires().size(), 3);
+    QCOMPARE(doc.junctionPoints(), QVector<QPointF>{QPointF(50, 0)});
+    const WireId firstLeg = doc.wires().first().id;
+
+    QVERIFY(doc.removeSelection({}, {*leg}));
+    QCOMPARE(doc.wires().size(), 1);
+    QVERIFY(doc.nodes().isEmpty());
+    const WireRoute &merged = doc.wires().first();
+    QCOMPARE(merged.id, firstLeg);
+    QVERIFY(merged.start == makeTerminalEndpoint(a, 1));
+    QVERIFY(merged.end == makeTerminalEndpoint(b, 0));
+    QCOMPARE(merged.vertices, (QVector<QPointF>{{20, 0}, {80, 0}}));
+    QVERIFY(doc.junctionPoints().isEmpty());
+}
+
+void TstDocument::drawingFromFreeEndExtendsWire()
+{
+    Document doc;
+    const auto a = doc.addComponent(SymbolIds::Resistor, {0, 0});
+    const auto c = doc.addComponent(SymbolIds::Resistor, {50, 70}, Rotation::Deg90);
+    const auto first = doc.addWireToPoint(WireEndpoint(makeTerminalEndpoint(a, 1)), {}, {50, 0});
+    QVERIFY(first);
+    QCOMPARE(doc.nodes().size(), 1);
+    const NodeId freeEnd = doc.nodes().constBegin().key();
+    // Turning the corner at the free end continues the same route.
+    const auto second = doc.addWireBranching(WireEndpoint(makeNodeEndpoint(freeEnd)), {},
+                                             WireEndpoint(makeTerminalEndpoint(c, 0)));
+    QCOMPARE(second, first);
+    QCOMPARE(doc.wires().size(), 1);
+    QVERIFY(doc.nodes().isEmpty());
+    QCOMPARE(doc.wire(*first)->vertices, (QVector<QPointF>{{20, 0}, {50, 0}, {50, 50}}));
+    QVERIFY(doc.wire(*first)->end == makeTerminalEndpoint(c, 0));
+}
+
+void TstDocument::sharedStretchIsSplitOutAtDivergence()
+{
+    Document doc;
+    const auto a = doc.addComponent(SymbolIds::Resistor, {0, 0});
+    const auto b = doc.addComponent(SymbolIds::Resistor, {100, -40});
+    const auto c = doc.addComponent(SymbolIds::Resistor, {100, 40});
+    QVERIFY(doc.addWireBranching(WireEndpoint(makeTerminalEndpoint(a, 1)), {{50, 0}, {50, -40}},
+                                 WireEndpoint(makeTerminalEndpoint(b, 0))));
+    QVERIFY(doc.addWireBranching(WireEndpoint(makeTerminalEndpoint(a, 1)), {{50, 0}, {50, 40}},
+                                 WireEndpoint(makeTerminalEndpoint(c, 0))));
+    QCOMPARE(doc.wires().size(), 3);
+    QCOMPARE(doc.nodes().size(), 1);
+    QCOMPARE(doc.nodes().constBegin().value(), QPointF(50, 0));
+    QCOMPARE(doc.junctionPoints(), QVector<QPointF>{QPointF(50, 0)});
+    int fromTerminal = 0;
+    for (const auto &route : doc.wires()) {
+        QCOMPARE(validateRouteGeometry(route.vertices), RouteGeometryError::None);
+        if (route.start == makeTerminalEndpoint(a, 1) || route.end == makeTerminalEndpoint(a, 1)) {
+            ++fromTerminal;
+            QCOMPARE(route.vertices, (QVector<QPointF>{{20, 0}, {50, 0}}));
+        }
+    }
+    QCOMPARE(fromTerminal, 1);
+    const auto nets = doc.computeNets();
+    QCOMPARE(netContaining(nets, {b, 0}), netContaining(nets, {a, 1}));
+    QCOMPARE(netContaining(nets, {c, 0}), netContaining(nets, {a, 1}));
+}
+
+void TstDocument::retracedFreeEndCollapses()
+{
+    Document doc;
+    const auto a = doc.addComponent(SymbolIds::Resistor, {0, 0});
+    const auto c = doc.addComponent(SymbolIds::Resistor, {40, 60}, Rotation::Deg90);
+    const auto first = doc.addWireToPoint(WireEndpoint(makeTerminalEndpoint(a, 1)), {}, {60, 0});
+    QVERIFY(first);
+    const NodeId freeEnd = doc.nodes().constBegin().key();
+    // Back over the end of the first wire to x=40, then down to c.
+    QVERIFY(doc.addWireBranching(WireEndpoint(makeNodeEndpoint(freeEnd)), {{40, 0}},
+                                 WireEndpoint(makeTerminalEndpoint(c, 0))));
+    QCOMPARE(doc.wires().size(), 1);
+    QVERIFY(doc.nodes().isEmpty());
+    const WireRoute &route = doc.wires().first();
+    QCOMPARE(route.vertices, (QVector<QPointF>{{20, 0}, {40, 0}, {40, 40}}));
+    QVERIFY(route.start == makeTerminalEndpoint(a, 1));
+    QVERIFY(route.end == makeTerminalEndpoint(c, 0));
+}
+
+void TstDocument::movedAndPastedTerminalsJoinTouchedWires()
+{
+    Document doc;
+    const auto a = doc.addComponent(SymbolIds::Resistor, {0, 0});
+    const auto b = doc.addComponent(SymbolIds::Resistor, {200, 0});
+    const auto c = doc.addComponent(SymbolIds::Resistor, {100, -50});
+    QVERIFY(doc.addWire(makeTerminalEndpoint(a, 1), {}, makeTerminalEndpoint(b, 0)));
+    const QByteArray bytes = doc.copyFragment({c}, {});
+    QVERIFY(!bytes.isEmpty());
+    Document pasted = doc;
+
+    // c's terminals land on the wire at x=80 and x=120.
+    QVERIFY(doc.transformSelection({c}, {}, {SelectionTransform::Kind::Translate, {0, 50}}));
+    QCOMPARE(doc.wires().size(), 3);
+    auto nets = doc.computeNets();
+    QCOMPARE(netContaining(nets, {c, 0}), netContaining(nets, {a, 1}));
+    QCOMPARE(netContaining(nets, {c, 1}), netContaining(nets, {b, 0}));
+
+    QVector<ComponentId> added;
+    QVERIFY(pasted.pasteFragment(bytes, {0, 50}, &added));
+    QCOMPARE(added.size(), 1);
+    QCOMPARE(pasted.wires().size(), 3);
+    nets = pasted.computeNets();
+    QCOMPARE(netContaining(nets, {added.first(), 0}), netContaining(nets, {a, 1}));
+    QCOMPARE(netContaining(nets, {added.first(), 1}), netContaining(nets, {b, 0}));
+
+    // A terminal moved onto a crossing of two unrelated wires stays apart.
+    Document crossing;
+    const auto h1 = crossing.addComponent(SymbolIds::Resistor, {0, 0});
+    const auto h2 = crossing.addComponent(SymbolIds::Resistor, {120, 0});
+    const auto v1 = crossing.addComponent(SymbolIds::Resistor, {60, -60}, Rotation::Deg90);
+    const auto v2 = crossing.addComponent(SymbolIds::Resistor, {60, 60}, Rotation::Deg90);
+    QVERIFY(crossing.addWire(makeTerminalEndpoint(h1, 1), {}, makeTerminalEndpoint(h2, 0)));
+    QVERIFY(crossing.addWire(makeTerminalEndpoint(v1, 1), {}, makeTerminalEndpoint(v2, 0)));
+    const auto rail = crossing.addComponent(SymbolIds::RailVCC, {60, -100});
+    QVERIFY(crossing.transformSelection({rail}, {}, {SelectionTransform::Kind::Translate, {0, 80}}));
+    QCOMPARE(crossing.wires().size(), 2);
+    nets = crossing.computeNets();
+    QVERIFY(netContaining(nets, {rail, 0}) != netContaining(nets, {h1, 1}));
+    QVERIFY(netContaining(nets, {rail, 0}) != netContaining(nets, {v1, 1}));
 }

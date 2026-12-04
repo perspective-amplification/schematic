@@ -166,6 +166,12 @@ bool Document::pasteFragmentImpl(const QByteArray &bytes, QPointF displacement, 
         if (!id) return fail("Pasted wire geometry is invalid.");
         addedWires.append(*id);
     }
+    // Pasted terminals join wires they touch, as on placement.
+    for (ComponentId id : addedComponents)
+        if (!candidate.attachComponentTerminals(id)) return fail("Could not connect a pasted terminal.");
+    QHash<WireId, WireId> replaced;
+    candidate.tidyConnections(&replaced);
+    addedWires = candidate.survivingWires(replaced, addedWires);
     *this = std::move(candidate);
     if (components) *components = addedComponents;
     if (wires) *wires = addedWires;

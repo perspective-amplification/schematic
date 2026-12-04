@@ -1,6 +1,8 @@
 # Roadmap
 
-**Implemented: terminal connections on placement.** Canvas placement and palette drops attach exact terminal contacts to unambiguous wire interiors/corners and bare junctions in one undoable edit. Terminal junctions show a dot with two wire ends plus the symbol lead. Ambiguous crossings and occupied component-terminal sites remain unconnected with feedback. Deleting a component now preserves its wire legs as detached endpoints. Automatic connection during movement remains outside this change.
+**Implemented: terminal connections on placement.** Canvas placement and palette drops attach exact terminal contacts to unambiguous wire interiors/corners and bare junctions in one undoable edit. Terminal junctions show a dot with two wire ends plus the symbol lead. Ambiguous crossings and occupied component-terminal sites remain unconnected with feedback. Deleting a component now preserves its wire legs as detached endpoints. Moved, rotated, flipped and pasted terminals now join wires by the same exact-contact rule.
+
+**Implemented: connection tidy-up after edits.** Editor edits end with a deterministic clean-up (see DECISIONS.md): shared stretches leaving one endpoint are split out so junction dots sit where wires separate, retraced corners at bare nodes collapse, and two-legged bare nodes are merged into one wire. Nets are unchanged and the file format is unchanged. Not yet covered: overlap between same-net wires away from their endpoints, a free wire end that lands on a terminal or wire during a move, and an explicit tidy command for loaded files.
 
 **Implemented: category-tree library manifests.** The approved [manifest design](docs/design/category-tree-manifest.md) puts hierarchy and ordering in one nested tree, shared by core loading, the palette, and writable-library saves. Flat manifests remain readable and upgrade on successful save; symbol/document identities are unchanged.
 
@@ -57,7 +59,7 @@ Palette placement and toolbar edits use the established edit-commit path so they
 
 - Bound grid-rendering work for very small document grid spacing while preserving exact spacing for snapping.
 - Decide how users recover from an invalid vertex in a pending wire (for example, reject it with feedback or provide a remove-last-vertex action).
-- Decide whether component moves that retrace a route should be rejected or should collapse the retraced corner.
+- **Decided:** component moves that retrace a route at a junction collapse the retraced stretch through connection tidy-up rather than being rejected. A route that reverses on itself away from any endpoint is still rejected.
 - Add the `.schematic` suffix on save when a path has no extension.
 - Make persistent load warnings discoverable after the temporary status message expires.
 - Consider showing a concise document name in the window title instead of the full path.

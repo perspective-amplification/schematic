@@ -70,18 +70,23 @@ void TstGroupTransformModel::branchesMoveOrAnchorByIdentity()
     QCOMPARE(partial.computeNets().first().terminals, original.computeNets().first().terminals);
     Document movingBranch = original;
     QVERIFY(movingBranch.transformSelection({branch}, {*leg}, {Kind::Translate, {20, 10}}));
-    QCOMPARE(movingBranch.junctionPoints(), (QVector<QPointF>{{50, 0}}));
-    for (const WireId id : horizontalWires)
-        QCOMPARE(movingBranch.wire(id)->vertices, original.wire(id)->vertices);
-    QCOMPARE(movingBranch.wire(*leg)->vertices, (QVector<QPointF>{{50, 0}, {70, 0}, {70, 60}}));
+    // The anchored node's repaired leg would retrace the rail to x=70, so
+    // the junction moves to where the branch now leaves it.
+    QCOMPARE(movingBranch.junctionPoints(), (QVector<QPointF>{{70, 0}}));
+    QCOMPARE(movingBranch.wire(horizontalWires[0])->vertices, (QVector<QPointF>{{20, 0}, {70, 0}}));
+    QCOMPARE(movingBranch.wire(horizontalWires[1])->vertices, (QVector<QPointF>{{70, 0}, {80, 0}}));
+    QCOMPARE(movingBranch.wire(*leg)->vertices, (QVector<QPointF>{{70, 0}, {70, 60}}));
+    QCOMPARE(movingBranch.wires().size(), 3);
     QCOMPARE(movingBranch.computeNets().first().terminals, original.computeNets().first().terminals);
 
     Document movingSegment = original;
     QVERIFY(movingSegment.moveWireSegment(*leg, 0, 70));
-    QCOMPARE(movingSegment.junctionPoints(), (QVector<QPointF>{{50, 0}}));
-    for (const WireId id : horizontalWires)
-        QCOMPARE(movingSegment.wire(id)->vertices, original.wire(id)->vertices);
-    QCOMPARE(movingSegment.wire(*leg)->vertices, (QVector<QPointF>{{50, 0}, {70, 0}, {70, 50}, {50, 50}}));
+    // Dragging the branch sideways along an anchored rail carries its dot.
+    QCOMPARE(movingSegment.junctionPoints(), (QVector<QPointF>{{70, 0}}));
+    QCOMPARE(movingSegment.wire(horizontalWires[0])->vertices, (QVector<QPointF>{{20, 0}, {70, 0}}));
+    QCOMPARE(movingSegment.wire(horizontalWires[1])->vertices, (QVector<QPointF>{{70, 0}, {80, 0}}));
+    QCOMPARE(movingSegment.wire(*leg)->vertices, (QVector<QPointF>{{70, 0}, {70, 50}, {50, 50}}));
+    QCOMPARE(movingSegment.computeNets().first().terminals, original.computeNets().first().terminals);
     const auto loaded = Document::fromJsonBytes(partial.toJsonBytes());
     QVERIFY(loaded.document);
     QCOMPARE(loaded.document->toJsonBytes(), partial.toJsonBytes());

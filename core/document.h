@@ -9,12 +9,15 @@
 #include "textnote.h"
 
 #include <QHash>
+#include <QSet>
+#include <QStringList>
 #include <QByteArray>
 #include <QJsonObject>
 #include <QPointF>
 #include <QVector>
 
 #include <optional>
+#include <utility>
 
 struct DocumentLoadResult;
 
@@ -101,9 +104,12 @@ public:
 
     // Atomic, identity-based group edit. All candidates derive from the
     // same original state and only final route geometry is validated.
+    // resultWires receives the surviving IDs of the selected wires after
+    // connection tidy-up (see tidyConnections()).
     bool transformSelection(const QVector<ComponentId> &components,
                             const QVector<WireId> &wires,
-                            const SelectionTransform &transform, const QVector<NoteId> &notes = {});
+                            const SelectionTransform &transform, const QVector<NoteId> &notes = {},
+                            QVector<WireId> *resultWires = nullptr);
 
 
     // Renames/re-values an already-placed component. Both reference and
@@ -177,6 +183,29 @@ public:
     static DocumentLoadResult fromJsonBytes(const QByteArray &data);
 
 private:
+    enum class AttachResult { None, Connected, Ambiguous, Occupied, Failed };
+    // Connect one terminal to a wire interior/corner or bare node it exactly
+    // touches, skipping ignored routes. Failed means the split could not be
+    // computed or identities ran out.
+    AttachResult attachTerminal(ComponentId id, TerminalId terminal, const QSet<WireId> &ignored);
+    // attachTerminal() for every terminal, ignoring routes that were already
+    // connected to this component; false only on Failed. Ambiguous and
+    // occupied contacts are described in skipped.
+    bool attachComponentTerminals(ComponentId id, QStringList *skipped = nullptr);
+    // Editor-edit normalization (documenttidy.cpp), repeated to a fixed point:
+    // wire legs that leave one endpoint in the same direction have their
+    // shared stretch split out at the point where they separate, and a bare
+    // node with exactly two legs is merged away into one route (keeping the
+    // lower wire ID). Nets are unchanged. Each step is applied only if every
+    // route stays valid. replaced maps each removed wire ID to the wire that
+    // absorbed it.
+    void tidyConnections(QHash<WireId, WireId> *replaced = nullptr);
+    bool splitSharedLeg(QVector<std::pair<WireEndpoint, int>> *skipped, QHash<WireId, WireId> *replaced);
+    bool mergeThroughNode(QSet<NodeId> *skipped, QHash<WireId, WireId> *replaced);
+    void renameEndpoint(const WireEndpoint &from, const WireEndpoint &to);
+    WireId survivingWire(const QHash<WireId, WireId> &replaced, WireId id) const;
+    QVector<WireId> survivingWires(const QHash<WireId, WireId> &replaced, const QVector<WireId> &ids) const;
+
     bool pasteFragmentImpl(const QByteArray &bytes, QPointF position, bool atTarget,
                            QVector<ComponentId> *components, QVector<WireId> *wires, QStringList *errors,
                            QVector<NoteId> *notes);

@@ -1,5 +1,6 @@
 #include "routegeometry.h"
 
+#include <algorithm>
 #include <cmath>
 
 RouteGeometryError validateRouteGeometry(const QVector<QPointF> &vertices)
@@ -38,4 +39,44 @@ RouteGeometryError validateRouteGeometry(const QVector<QPointF> &vertices)
     }
 
     return RouteGeometryError::None;
+}
+
+namespace {
+
+bool nearValue(qreal a, qreal b)
+{
+    return std::abs(a - b) <= kRouteGeometryEpsilon;
+}
+
+} // namespace
+
+bool pointOnRouteSegment(const QPointF &p, const QPointF &a, const QPointF &b)
+{
+    if (nearValue(a.x(), b.x()))
+        return nearValue(p.x(), a.x()) && p.y() >= std::min(a.y(), b.y()) - kRouteGeometryEpsilon
+            && p.y() <= std::max(a.y(), b.y()) + kRouteGeometryEpsilon;
+    if (nearValue(a.y(), b.y()))
+        return nearValue(p.y(), a.y()) && p.x() >= std::min(a.x(), b.x()) - kRouteGeometryEpsilon
+            && p.x() <= std::max(a.x(), b.x()) + kRouteGeometryEpsilon;
+    return false;
+}
+
+QVector<QPointF> compactRoute(const QVector<QPointF> &points)
+{
+    QVector<QPointF> cleaned;
+    for (const QPointF &point : points) {
+        if (!cleaned.isEmpty() && nearValue(cleaned.last().x(), point.x())
+            && nearValue(cleaned.last().y(), point.y()))
+            continue;
+        while (cleaned.size() >= 2) {
+            const QPointF u = cleaned.last() - cleaned[cleaned.size() - 2];
+            const QPointF v = point - cleaned.last();
+            const bool collinear = (nearValue(u.x(), 0) && nearValue(v.x(), 0))
+                                || (nearValue(u.y(), 0) && nearValue(v.y(), 0));
+            if (!collinear || QPointF::dotProduct(u, v) <= 0) break;
+            cleaned.removeLast();
+        }
+        cleaned.append(point);
+    }
+    return cleaned;
 }

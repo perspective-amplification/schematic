@@ -778,8 +778,10 @@ void DocumentOpenTests::clipboardMenuShortcutsAndUndo()
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,temporary.path());
     MainWindow window; window.resize(1100,850); window.show(); QVERIFY(QTest::qWaitForWindowActive(&window));
-    const auto a=window.m_document.addComponent(SymbolIds::Resistor,{});
-    const auto b=window.m_document.addComponent(SymbolIds::Capacitor,{100,0});
+    // Away from the origin, so a paste at the view's fallback position cannot
+    // put pasted terminals on these wires (touching terminals join wires).
+    const auto a=window.m_document.addComponent(SymbolIds::Resistor,{0,300});
+    const auto b=window.m_document.addComponent(SymbolIds::Capacitor,{100,300});
     const auto wire=window.m_document.addWire(makeTerminalEndpoint(a,1),{},makeTerminalEndpoint(b,0)); QVERIFY(wire);
     const DocumentSelection selected{{a,b},{*wire}}; window.m_scene->restoreAfterDocumentChange(selected);
     window.m_view->setFocus(); QTRY_VERIFY(window.m_view->hasFocus());

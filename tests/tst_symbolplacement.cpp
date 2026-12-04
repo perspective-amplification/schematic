@@ -132,17 +132,19 @@ void SymbolPlacementTests::placementOnWireConnectsAndUndoRedoes()
     edits.undoStack()->redo();
     QCOMPARE(document.toJsonBytes(), after);
     QCOMPARE(scene.selectedComponentIds(), QVector<ComponentId>{rail});
+    // Deleting the rail leaves the two legs as one straight wire again.
     scene.deleteSelection();
-    QCOMPARE(document.wires().size(), 2);
-    QCOMPARE(document.nodes().size(), 1);
-    QVERIFY(document.wires()[0].end == document.wires()[1].start);
+    QCOMPARE(document.wires().size(), 1);
+    QVERIFY(document.nodes().isEmpty());
+    QVERIFY(document.wires()[0].start == makeTerminalEndpoint(a,1));
+    QCOMPARE(document.wires()[0].vertices, QVector<QPointF>({{20,0},{80,0}}));
     QVERIFY(document.junctionPoints().isEmpty());
     QCOMPARE(edits.undoStack()->count(), 2);
     edits.undoStack()->undo();
     QCOMPARE(document.toJsonBytes(), after);
     edits.undoStack()->redo();
-    QCOMPARE(document.wires().size(), 2);
-    QCOMPARE(document.nodes().size(), 1);
+    QCOMPARE(document.wires().size(), 1);
+    QVERIFY(document.nodes().isEmpty());
 }
 
 void SymbolPlacementTests::ambiguousPlacementReportsUnconnectedContact()

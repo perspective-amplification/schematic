@@ -54,6 +54,7 @@ add_library(schematiccore STATIC
     core/documentloadresult.h
     core/documentjson.cpp
     core/documentfragment.cpp
+    core/documenttidy.cpp
 )
 
 target_include_directories(schematiccore PUBLIC core)

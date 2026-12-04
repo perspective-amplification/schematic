@@ -311,11 +311,19 @@ void TstSymbolLibrary::blockSymbolsGeometryAndConnectedPersistence()
             QVERIFY(wire);
         }
         QVERIFY(document.moveComponent(sink, {120,20}));
+        // Inputs may share a split-out trunk from the output; each stays
+        // connected to it by identity and follows the moved terminal.
+        const auto nets = document.computeNets();
+        const auto netOf = [&nets](TerminalRef ref) {
+            for (int i = 0; i < nets.size(); ++i) if (nets[i].terminals.contains(ref)) return i;
+            return -1;
+        };
         for (int input = 0; input < output; ++input) {
-            const auto &wire = document.wires()[input];
-            QCOMPARE(wire.start, makeTerminalEndpoint(source, output));
-            QCOMPARE(wire.end, makeTerminalEndpoint(sink, input));
-            QCOMPARE(wire.vertices.last(), QPointF(120,20) + symbol->terminals[input].offset);
+            const auto found = std::find_if(document.wires().cbegin(), document.wires().cend(),
+                [&](const WireRoute &route) { return route.end == makeTerminalEndpoint(sink, input); });
+            QVERIFY(found != document.wires().cend());
+            QCOMPARE(found->vertices.last(), QPointF(120,20) + symbol->terminals[input].offset);
+            QCOMPARE(netOf({sink, input}), netOf({source, output}));
         }
         const auto loaded = Document::fromJsonBytes(document.toJsonBytes());
         QVERIFY(loaded.document);

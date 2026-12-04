@@ -3,6 +3,7 @@
 #include "../schematicitems.h"
 #include "../documenteditcontroller.h"
 
+#include <algorithm>
 #include <QtTest>
 #include <QMouseEvent>
 #include <QScrollBar>
@@ -273,12 +274,16 @@ void GroupSelectionTests::doubleClickFinishesAtFreePoint()
     QCOMPARE(document.toJsonBytes(), before);
     edits.undoStack()->redo();
     QCOMPARE(document.toJsonBytes(), after);
-    // Drawing from the free endpoint reuses that node and its topology.
+    // Drawing on from the free endpoint extends the same wire.
+    const WireId drawn = document.wires().first().id;
     QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.mapFromScene(60,40));
     QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.mapFromScene(100,40));
     QTest::mouseDClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.mapFromScene(100,40));
-    QCOMPARE(document.wires().size(), 2);
-    QVERIFY(document.wires()[1].start == document.wires()[0].end);
+    QCOMPARE(document.wires().size(), 1);
+    QCOMPARE(document.wires().first().id, drawn);
+    QCOMPARE(document.wires().first().vertices, QVector<QPointF>({{20,0},{60,0},{60,40},{100,40}}));
+    QCOMPARE(document.nodes().size(), 1);
+    QCOMPARE(document.nodes().cbegin().value(), QPointF(100,40));
     QCOMPARE(edits.undoStack()->count(), 2);
 }
 
@@ -474,12 +479,27 @@ void GroupSelectionTests::branchPreviewAndCommitSnapToTargetWire()
         view.press(secondStart); view.release(secondStart);
         const QPoint nearNode = view.mapFromScene(vertical ? QPointF(-5,54) : QPointF(54,-5));
         view.press(nearNode); view.release(nearNode);
-        QCOMPARE(document.nodes().size(), 1);
         QCOMPARE(document.nodes().value(node), expected);
-        QCOMPARE(document.wires().size(), 4);
-        QVERIFY(document.wires().last().start == makeTerminalEndpoint(d,0));
-        QVERIFY(document.wires().last().end == makeNodeEndpoint(node));
         QVERIFY(document.wires()[2].start == makeTerminalEndpoint(c,0));
+        // The deterministic corner makes the new route's last run retrace an
+        // existing leg into the node. That shared stretch is split out, so
+        // the new wire ends where it visibly leaves the existing wiring:
+        // c's terminal (horizontal) or a new junction on a's rail (vertical).
+        const auto drawn = std::find_if(document.wires().cbegin(), document.wires().cend(),
+            [&](const WireRoute &route) { return route.start == makeTerminalEndpoint(d,0); });
+        QVERIFY(drawn != document.wires().cend());
+        QCOMPARE(drawn->vertices.last(), vertical ? QPointF(3,70) : QPointF(50,80));
+        QCOMPARE(document.nodes().size(), vertical ? 2 : 1);
+        QCOMPARE(document.wires().size(), vertical ? 5 : 4);
+        QCOMPARE(document.junctionPoints().size(), 2);
+        const auto nets = document.computeNets();
+        const auto netOf = [&nets](TerminalRef ref) {
+            for (int i = 0; i < nets.size(); ++i) if (nets[i].terminals.contains(ref)) return i;
+            return -1;
+        };
+        QCOMPARE(netOf({d,0}), netOf({a,1}));
+        QCOMPARE(netOf({c,0}), netOf({a,1}));
+        QCOMPARE(netOf({b,0}), netOf({a,1}));
     }
 }
 
