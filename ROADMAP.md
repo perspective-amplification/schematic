@@ -1,5 +1,7 @@
 # Roadmap
 
+**The Qt desktop editor is deprecated.** Active editor development has moved to [SchematicWeb](https://github.com/perspective-amplification/SchematicWeb). The roadmap below records the desktop project’s implementation history and earlier proposals. `schematic-cli` remains available for batch SVG export.
+
 **Implemented: terminal connections on placement.** Canvas placement and palette drops attach exact terminal contacts to unambiguous wire interiors/corners and bare junctions in one undoable edit. Terminal junctions show a dot with two wire ends plus the symbol lead. Ambiguous crossings and occupied component-terminal sites remain unconnected with feedback. Deleting a component now preserves its wire legs as detached endpoints. Moved, rotated, flipped and pasted terminals now join wires by the same exact-contact rule.
 
 **Implemented: connection tidy-up after edits.** Editor edits end with a deterministic clean-up (see DECISIONS.md): shared stretches leaving one endpoint are split out so junction dots sit where wires separate, retraced corners at bare nodes collapse, and two-legged bare nodes are merged into one wire. Nets are unchanged and the file format is unchanged. Not yet covered: overlap between same-net wires away from their endpoints, a free wire end that lands on a terminal or wire during a move, and an explicit tidy command for loaded files.
