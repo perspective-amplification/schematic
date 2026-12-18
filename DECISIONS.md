@@ -2,6 +2,10 @@
 
 This file records choices that affect the document model, file compatibility, or core editing behavior. Revisit them deliberately; do not treat implementation details or unresolved questions as settled decisions.
 
+## Editor lifecycle
+
+The Qt desktop editor is deprecated. [SchematicWeb](https://perspective-amplification.github.io/SchematicWeb/) is the default editor for `.schematic` files. Existing desktop releases remain available for interoperability, and `schematic-cli` remains available for batch SVG export.
+
 ## Document model and connectivity
 
 - Wrapped text notes are independent `TextNote` document objects with separate IDs, top-left positions, plain multiline text and wrapping widths; they have no electrical topology or library symbol/reference. V9 persists notes, while height remains derived. A single note is edited in Properties; selected side handles resize its width, with automatic height. Notes share selection, clipboard and snapshot undo/redo, and stay upright when group anchors transform. SVG includes wrapped text without editing boxes. See the [text-note design](docs/design/text-notes.md).
