@@ -1,5 +1,7 @@
 # Roadmap
 
+**The Qt desktop editor is deprecated.** Active editor development has moved to [SchematicWeb](https://github.com/perspective-amplification/SchematicWeb). The roadmap below records the desktop implementation history and earlier proposals. `schematic-cli` remains available for batch SVG export.
+
 **Implemented: terminal connections on placement.** Canvas placement and palette drops attach exact terminal contacts to unambiguous wire interiors/corners and bare junctions in one undoable edit. Terminal junctions show a dot with two wire ends plus the symbol lead. Ambiguous crossings and occupied component-terminal sites remain unconnected with feedback. Deleting a component now preserves its wire legs as detached endpoints. Automatic connection during movement remains outside this change.
 
 **Implemented: category-tree library manifests.** The approved [manifest design](docs/design/category-tree-manifest.md) puts hierarchy and ordering in one nested tree, shared by core loading, the palette, and writable-library saves. Flat manifests remain readable and upgrade on successful save; symbol/document identities are unchanged.

@@ -1,5 +1,7 @@
 # Schematic
 
+> **The Qt desktop editor is deprecated.** Open and edit existing `.schematic` files in [SchematicWeb](https://perspective-amplification.github.io/SchematicWeb/). Existing desktop releases remain available, and `schematic-cli` remains available for batch SVG export. See the [SchematicWeb repository](https://github.com/perspective-amplification/SchematicWeb) for current development.
+
 Schematic is a Qt 6 desktop application for drawing clear, presentation-quality guitar pedal schematics. It focuses on the layout and communication of a circuit; it is not a PCB layout or circuit simulation tool. The schematics on [perspectiveamplification.co.uk](https://perspectiveamplification.co.uk/) are drawn with it.
 
 | | |
